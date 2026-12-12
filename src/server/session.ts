@@ -22,14 +22,19 @@ export const memory = process.env.DATA_BACKEND === "memory";
 async function server(writable = false) {
   const jar = await cookies(),
     { url, key } = config();
+  const policyCookie = cookieOptions((await headers()).get("host") || "");
   return createServerClient(url, key, {
-    cookieOptions: cookieOptions((await headers()).get("host") || ""),
+    cookieOptions: policyCookie,
     cookies: {
       getAll: () => jar.getAll(),
       setAll(values) {
         if (writable)
           for (const { name, value, options } of values)
-            jar.set(name, value, options);
+            jar.set(name, value, {
+              ...options,
+              ...policyCookie,
+              maxAge: options.maxAge === 0 ? 0 : policyCookie.maxAge,
+            });
       },
     },
   });

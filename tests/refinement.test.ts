@@ -148,3 +148,27 @@ test("findings 3 and 9 · STOP covers every phone and channel, counts balance an
     }),
   ).rejects.toThrow();
 });
+
+test("AC1–AC6 · preview is read-only, four raw spellings form six pairs plus one family pair", async () => {
+  const repo = demo();
+  const data = parseCSV(
+    readFileSync("tests/fixtures/legacy_contacts_synthetic.csv"),
+  );
+  const batch = chunk(data.rows);
+  expect((await repo.list({}, 1)).total).toBe(0);
+  const first = batch.items.slice(0, 4).map((i) => i.phones[0]);
+  expect(new Set(first.map((p) => p.e164))).toEqual(new Set(["+919876500001"]));
+  expect(new Set(first.map((p) => p.raw_input)).size).toBe(4);
+  await repo.commit(batch);
+  expect(await repo.batch(batch.id)).toMatchObject({
+    batch: { row_count: 40, error_count: 0 },
+    review: 6,
+    attached: 0,
+  });
+  expect((await repo.review(1)).total).toBe(7);
+  const issues = await repo.issues(batch.id);
+  expect(
+    issues.some((i) => i.column === "Last Contact" && i.raw === "03/04/05"),
+  ).toBe(true);
+  expect((await repo.list({ lifecycle: "needs_review" }, 1)).total).toBe(2);
+});

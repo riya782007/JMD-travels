@@ -137,3 +137,42 @@ dbTest(
   },
   600000,
 );
+
+dbTest(
+  "finding 7 · SSR renews an expired session through the standard Auth server",
+  async () => {
+    const { createServerClient } = await import("@supabase/ssr");
+    const { vi } = await import("vitest");
+    const jar = new Map<string, string>();
+    const connect = () =>
+      createServerClient(
+        process.env.SUPABASE_URL!,
+        process.env.SUPABASE_ANON_KEY!,
+        {
+          cookies: {
+            getAll: () => Array.from(jar, ([name, value]) => ({ name, value })),
+            setAll: (entries) =>
+              entries.forEach(({ name, value }) => jar.set(name, value)),
+          },
+        },
+      );
+    const initial = await connect().auth.signInWithPassword({
+      email: "staff@example.test",
+      password: process.env.STAFF_PASSWORD!,
+    });
+    expect(initial.error).toBeNull();
+    const first = initial.data.session!;
+    const original = JSON.stringify([...jar]);
+    try {
+      vi.setSystemTime(new Date((first.expires_at! + 1) * 1000));
+      const next = connect();
+      const { data, error } = await next.auth.getUser();
+      expect(error).toBeNull();
+      expect(data.user?.id).toBe(first.user.id);
+      expect(JSON.stringify([...jar]) !== original).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+  30000,
+);

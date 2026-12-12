@@ -17,15 +17,20 @@ export async function proxy(req: NextRequest) {
   req.headers.set("Content-Security-Policy", policy);
   let response = NextResponse.next({ request: { headers: req.headers } });
   if (url) {
+    const policyCookie = cookieOptions(req.headers.get("host") || "");
     const db = createServerClient(url, key, {
-      cookieOptions: cookieOptions(req.headers.get("host") || ""),
+      cookieOptions: policyCookie,
       cookies: {
         getAll: () => req.cookies.getAll(),
         setAll(values) {
           for (const { name, value } of values) req.cookies.set(name, value);
           response = NextResponse.next({ request: { headers: req.headers } });
           for (const { name, value, options } of values)
-            response.cookies.set(name, value, options);
+            response.cookies.set(name, value, {
+              ...options,
+              ...policyCookie,
+              maxAge: options.maxAge === 0 ? 0 : policyCookie.maxAge,
+            });
         },
       },
     });
