@@ -46,6 +46,9 @@ export class MemoryRepo implements Repo {
     owner(this.actor);
     return this.filtered(f);
   }
+  async manualId(id: string) {
+    return this.s.import_rows.find((r) => r.batch_id === id)!.contact_id!;
+  }
   async profile(id: string) {
     const s = this.s,
       out = empty();

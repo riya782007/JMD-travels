@@ -1,20 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { login, logout, session } from "@/server/session";
-import {
-  commit,
-  fields,
-  preview,
-  readCSV,
-  row,
-  suggest,
-} from "@/server/import";
-import {
-  decide,
-  edit,
-  exportList,
-  required,
-  runVerification,
-} from "@/server/actions";
+import { fields, preview, row } from "@/server/import";
 import { csv } from "@/domain/audience";
 import type { Fields } from "@/domain/model";
 import { z } from "zod";
@@ -61,137 +47,93 @@ export async function POST(req: NextRequest) {
     }
     const repo = await session();
     if (!repo) return json ? fail("Sign in again") : go("/login");
-    const { state: s, actor: a } = repo;
-    let path = "/contacts";
+
     const filter = Object.fromEntries(new URLSearchParams(f.filter));
-    switch (f.action) {
-      case "map":
-      case "preview":
-      case "commit": {
-        const file = data.get("file");
-        if (
-          !(file instanceof File) ||
-          !file.name.toLowerCase().endsWith(".csv")
-        )
-          return fail("Choose a UTF-8 CSV file");
-        if (file.size > 5242880) return fail("Maximum file size is 5 MB");
-        const { headers, hash, rows } = readCSV(
-          new Uint8Array(await file.arrayBuffer()),
-        );
-        const repeated = s.import_batches.some((b) => b.file_sha256 === hash);
-        if (f.action === "map")
-          return NextResponse.json({
-            headers,
-            mapping: headers.map(suggest),
-            repeated,
-            count: rows.length,
-          });
-        const mapping = Object.fromEntries(
-          headers.map((h, i) => [h, f["column" + i] || ""]),
-        );
-        const items = preview(
-          f.action === "preview" ? rows.slice(0, 50) : rows,
-          mapping,
-          f.country,
-        );
-        if (f.action === "preview")
-          return NextResponse.json({
-            items: items.slice(0, 50).map((i) => ({
-              values: i.values,
-              consent: i.events.map((e) => e.channel + " " + e.status),
-              numbers: i.phones.map((p) => p.e164 ?? p.format_status),
-              email: i.mail.normalized,
-              issues: i.issues,
-              row: i.row_number,
-            })),
-            repeated,
-          });
-        const batch = commit(
-          s,
-          a,
-          items,
-          mapping,
-          f.country,
-          file.name,
-          hash,
-          !!f.confirm,
-        );
-        await repo.save();
-        return NextResponse.json({ path: "/import?batch=" + batch.id });
-      }
-      case "errors":
-        return download(
-          csv(
-            ["row", "column", "raw", "issue"],
-            s.import_rows
-              .filter((i) => i.batch_id === f.id)
-              .flatMap((i) =>
-                i.issues.map((issue) => ({
-                  ...issue,
-                  row: String(i.row_number),
-                })),
-              ),
-          ),
-          "issues",
-        );
-      case "new": {
-        const mapping = Object.fromEntries(fields.map((k) => [k, k]));
-        const items = preview(
-          [Object.fromEntries(fields.map((k) => [k, f[k] || ""]))],
-          mapping,
-          "IN",
-        );
-        if (items[0].failed) return fail("Enter contact information");
-        commit(s, a, items, mapping, "IN", "Manual entry", "");
-        path += "/" + items[0].id;
-        break;
-      }
-      case "segment": {
-        const item = {
-          ...row(),
-          name: required(f.name),
-          filter,
-          archived: false,
-          created_by: a.id,
-        };
-        s.segments.push(item);
-        path = "/segments";
-        break;
-      }
-      case "rename":
-      case "retire": {
-        const item = s.segments.find((v) => v.id === f.id);
-        if (!item) return fail("Unknown segment");
-        if (f.action === "rename") item.name = required(f.name);
-        else item.archived = true;
-        path = "/segments";
-        break;
-      }
-      case "export": {
-        const body = exportList(
-          s,
-          a,
-          filter,
-          f,
-          data.getAll("columns").map(String),
-        );
-        await repo.save();
-        return download(body, "contacts");
-      }
-      case "verify":
-        await runVerification(data.getAll("phones").map(String), a, s);
-        path += "?" + new URLSearchParams(filter);
-        break;
-      case "decide":
-        decide(s, a, f);
-        path = "/review/duplicates";
-        break;
-      default:
-        edit(s, a, f);
-        path += "/" + encodeURIComponent(f.id);
+    if (f.action === "map")
+      return NextResponse.json({ repeated: await repo.exists(f.hash) });
+    if (f.action === "preview" || f.action === "commit") {
+      const rows = z
+        .array(z.record(z.string(), z.string()))
+        .min(1)
+        .max(500)
+        .parse(JSON.parse(f.rows));
+      const mapping = z
+        .record(z.string(), z.string())
+        .parse(JSON.parse(f.mapping));
+      const items = preview(rows, mapping, f.country);
+      if (f.action === "preview")
+        return NextResponse.json({
+          items: items.map((i) => ({
+            values: i.values,
+            consent: i.events.map(
+              (e) =>
+                e.channel +
+                " " +
+                (e.status === "opted_in" ? "pending review" : e.status),
+            ),
+            numbers: i.phones.map((p) => p.e164 ?? p.format_status),
+            email: i.mail.normalized,
+            issues: i.issues,
+            row: i.row_number,
+          })),
+        });
+      const total = z.coerce.number().int().min(1).max(20000).parse(f.total),
+        offset = z.coerce.number().int().nonnegative().parse(f.offset);
+      if (offset + rows.length > total) return fail("Invalid chunk");
+      const id = await repo.commit({
+        items,
+        mapping,
+        country: f.country,
+        name: f.name,
+        hash: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .parse(f.hash),
+        id: z.uuid().parse(f.id),
+        offset,
+        total,
+        confirmed: f.confirm === "on",
+      });
+      return NextResponse.json({ id });
     }
-    await repo.save();
-    return go(path);
+    if (f.action === "errors")
+      return download(
+        csv(["row", "column", "raw", "issue"], await repo.issues(f.id)),
+        "issues",
+      );
+    if (f.action === "new") {
+      const mapping = Object.fromEntries(fields.map((k) => [k, k]));
+      const items = preview(
+        [Object.fromEntries(fields.map((k) => [k, f[k] || ""]))],
+        mapping,
+        "IN",
+      );
+      if (items[0].failed) return fail("Enter contact information");
+      const batch = await repo.commit({
+        items,
+        mapping,
+        country: "IN",
+        name: "Manual entry",
+        hash: "",
+        id: row().id,
+        offset: 0,
+        total: 1,
+        confirmed: false,
+      });
+      return go("/contacts/" + (await repo.manualId(batch)));
+    }
+    if (f.action === "export")
+      return download(
+        await repo.export(filter, f, data.getAll("columns").map(String)),
+        "contacts",
+      );
+    await repo.mutate(f, data.getAll("phones").map(String));
+    if (["segment", "rename", "retire"].includes(f.action))
+      return go("/segments");
+    if (f.action === "decide") return go("/review/duplicates");
+    if (f.action === "verify")
+      return go("/contacts?" + new URLSearchParams(filter));
+    return go("/contacts/" + encodeURIComponent(f.id));
   } catch (e) {
     const message =
       e instanceof z.ZodError
@@ -200,7 +142,7 @@ export async function POST(req: NextRequest) {
           ? e.message
           : "Request failed";
     return fail(
-      /^(Choose|Maximum|Include|Malformed|Use unique|Map at|Too many|Repeated|Workspace changed|Owner required|Select 1|Review already|Restore archived|No common|Ambiguous|Check required)/.test(
+      /^(Contact changed|Choose|Maximum|Include|Malformed|Use unique|Map at|Too many|Repeated|Workspace changed|Owner required|Select 1|Review already|Restore archived|No common|Ambiguous|Check required)/.test(
         message,
       )
         ? message

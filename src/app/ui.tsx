@@ -2,12 +2,14 @@ import type { Fields } from "@/domain/model";
 export const label = (s: string) => s.replaceAll("_", " ");
 export function Form({
   action,
+  expected,
   id,
   children,
   filter,
   className = "flex flex-wrap items-end gap-3",
 }: {
   action: string;
+  expected?: string;
   id?: string;
   children: React.ReactNode;
   filter?: Fields;
@@ -16,6 +18,7 @@ export function Form({
   return (
     <form action="/api" method="post" className={className}>
       <input type="hidden" name="action" value={action} />
+      {expected && <input type="hidden" name="expected" value={expected} />}
       {id && <input type="hidden" name="id" value={id} />}
       {filter && (
         <input

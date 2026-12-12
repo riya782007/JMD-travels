@@ -1,5 +1,7 @@
+import { fields } from "../domain/files";
 import { createHash } from "node:crypto";
-import Papa from "papaparse";
+import { parseCSV } from "../domain/files";
+export { fields, suggest } from "../domain/files";
 import { isSupportedCountry, type CountryCode } from "libphonenumber-js/max";
 import {
   normalizeEmail,
@@ -22,81 +24,10 @@ export const row = () => ({
   id: crypto.randomUUID() as string,
   created_at: now(),
 });
-export const fields = [
-  "Name",
-  "Phone",
-  "Email",
-  "City",
-  "Destination",
-  "Tags",
-  "Notes",
-  "Last Contact",
-  "Consent",
-];
-export function suggest(header: string) {
-  const key = header.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const aliases: Fields = {
-    naam: "Name",
-    custname: "Name",
-    customername: "Name",
-    partyname: "Name",
-    emailid: "Email",
-    citytown: "City",
-    lasttravel: "Last Contact",
-    lasttripdate: "Last Contact",
-    remarks: "Notes",
-  };
-  return (
-    fields.find((v) => v.toLowerCase().replaceAll(" ", "") === key) ??
-    aliases[key] ??
-    ([
-      "mobile",
-      "mobileno",
-      "mob",
-      "contact",
-      "contactno",
-      "phoneno",
-      "ph",
-      "whatsappno",
-    ].includes(key)
-      ? "Phone"
-      : "")
-  );
-}
 export function readCSV(bytes: Uint8Array) {
-  if (bytes.length > 5 * 1024 * 1024) throw Error("Maximum file size is 5 MB");
-  let text: string,
-    warning = "";
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    text = new TextDecoder("windows-1252").decode(bytes);
-    warning = "File was not UTF-8; decoded as Windows-1252, please check names";
-  }
-  const { data, errors } = Papa.parse<string[]>(text, {
-    skipEmptyLines: "greedy",
-    delimitersToGuess: [",", ";", "\t"],
-    preview: 20002,
-  });
-  if (errors.some((e) => e.type === "Quotes"))
-    throw Error("Malformed CSV quotes");
-  const [headers, ...lines] = data;
-  if (!lines.length) throw Error("Include a header and at least one row");
-  if (lines.length > 20000) throw Error("Maximum 20,000 rows");
-  if (
-    headers.some((h) => !h.trim()) ||
-    new Set(headers).size !== headers.length ||
-    lines.some((l) => l.length > headers.length)
-  )
-    throw Error("Use unique, non-empty headers for every column");
   return {
-    headers,
-    warning,
+    ...parseCSV(bytes),
     hash: createHash("sha256").update(bytes).digest("hex"),
-    rows: lines.map(
-      (l) =>
-        Object.fromEntries(headers.map((h, i) => [h, l[i] ?? ""])) as Fields,
-    ),
   };
 }
 export const split = (s = "") =>

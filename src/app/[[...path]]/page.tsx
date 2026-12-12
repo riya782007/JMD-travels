@@ -3,7 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { getCountries } from "libphonenumber-js/max";
 import { session } from "@/server/session";
 import { fields } from "@/server/import";
-import { mergeFields } from "@/server/actions";
+import { version } from "@/server/repo/types";
+import { consent } from "@/domain/audience";
+import { mergePreview, mergeFields } from "@/server/actions";
 import { profiles, type Fields, type Profile } from "@/domain/model";
 import { dateText } from "@/domain/clean";
 import Upload from "../Upload";
@@ -25,16 +27,34 @@ export default async function Page({
 }) {
   const repo = await session();
   if (!repo) redirect("/login");
-  const { state: s, actor } = repo,
+  const db = repo;
+  const { actor } = repo,
     owner = actor.role === "owner";
   const parts = (await params).path ?? [],
     route = "/" + parts.join("/"),
-    f = await searchParams;
+    f = Object.fromEntries(
+      Object.entries(await searchParams).filter(
+        ([, v]) => typeof v === "string" && v,
+      ),
+    ),
+    page = Math.max(1, Math.floor(Number(f.page) || 1)),
+    filter = Object.fromEntries(
+      Object.entries(f).filter(([k]) => !["page", "export"].includes(k)),
+    );
   if (route === "/") redirect("/contacts");
   async function screen() {
     switch (route) {
       case "/contacts":
-        return <Contacts s={s} f={f} owner={owner} />;
+        return (
+          <Contacts
+            directory={await db.list(filter, page)}
+            candidates={
+              owner && f.export ? await db.audience(filter) : undefined
+            }
+            f={f}
+            owner={owner}
+          />
+        );
       case "/contacts/new":
         return (
           <>
@@ -48,8 +68,8 @@ export default async function Page({
           </>
         );
       case "/import": {
-        const b = s.import_batches.find((b) => b.id === f.batch);
-        const rows = s.import_rows.filter((r) => r.batch_id === b?.id);
+        const summary = f.batch ? await db.batch(f.batch) : undefined,
+          b = summary?.batch;
         return (
           <>
             <h1>Import contacts</h1>
@@ -57,16 +77,10 @@ export default async function Page({
               <section className="space-y-4">
                 <h2>Import summary · {b.original_filename}</h2>
                 <p>
-                  {rows.length} rows · {rows.filter((r) => r.contact_id).length}{" "}
-                  created ·{" "}
-                  {
-                    rows.filter((r) => r.outcome === "attached_to_existing")
-                      .length
-                  }{" "}
-                  attached ·{" "}
-                  {rows.filter((r) => r.outcome === "duplicate_review").length}{" "}
-                  in duplicate review · {b.warning_count} warnings ·{" "}
-                  {b.error_count} errors
+                  {b.row_count} rows ·{" "}
+                  {b.row_count - b.error_count - summary!.attached} created ·{" "}
+                  {summary!.attached} attached · {summary!.review} in duplicate
+                  review · {b.warning_count} warnings · {b.error_count} errors
                 </p>
                 <Form action="errors" id={b.id}>
                   <button>Download error CSV</button>
@@ -78,16 +92,17 @@ export default async function Page({
           </>
         );
       }
-      case "/segments":
+      case "/segments": {
+        const segments = await db.segments();
         return (
           <>
             <h1>Saved segments</h1>
-            {!s.segments.some((v) => !v.archived) && (
+            {!segments.some((v) => !v.archived) && (
               <section>
                 Apply filters in Contacts and choose Save as segment.
               </section>
             )}
-            {s.segments
+            {segments
               .filter((v) => !v.archived)
               .map((v) => (
                 <section className="line" key={v.id}>
@@ -99,28 +114,30 @@ export default async function Page({
                   >
                     {v.name} →
                   </Link>
-                  <Form action="rename" id={v.id}>
+                  <Form action="rename" id={v.id} expected={version(v)}>
                     <Input name="name" title="Segment name" value={v.name} />
                     <button>Rename</button>
                   </Form>
-                  <Form action="retire" id={v.id}>
+                  <Form action="retire" id={v.id} expected={version(v)}>
                     <button className="secondary">Archive</button>
                   </Form>
                 </section>
               ))}
           </>
         );
+      }
       case "/review/duplicates": {
+        const { state: s, total } = await db.review(page);
         const contacts = new Map(profiles(s).map((c) => [c.id, c]));
         const pairs = s.duplicate_candidates.filter((d) => d.status === "open");
-        const page = Math.max(1, +f.page || 1);
+
         return (
           <>
             <h1>
-              Duplicate review <span>{pairs.length}</span>
+              Duplicate review <span>{total}</span>
             </h1>
-            {!pairs.length && <section>No open pairs.</section>}
-            {pairs.slice(10 * (page - 1), 10 * page).map((d) => {
+            {!total && <section>No open pairs.</section>}
+            {pairs.map((d) => {
               const both = [
                 contacts.get(d.contact_a)!,
                 contacts.get(d.contact_b)!,
@@ -128,6 +145,12 @@ export default async function Page({
               return (
                 <section key={d.id} className="space-y-4">
                   <h2>{label(d.reason)}</h2>
+                  {!!d.members?.length && (
+                    <p>
+                      Shared or placeholder group · {d.members.length} records ·{" "}
+                      {d.match_key} · Two examples shown
+                    </p>
+                  )}
                   <div className="grid grid-cols-2 gap-4">
                     {both.map((c) => (
                       <article key={c.id}>
@@ -142,7 +165,7 @@ export default async function Page({
                       </article>
                     ))}
                   </div>
-                  <Form action="decide" id={d.id}>
+                  <Form action="decide" id={d.id} expected={version(d)}>
                     <button name="status" value="kept_separate">
                       Keep separate
                     </button>
@@ -156,14 +179,42 @@ export default async function Page({
                       </button>
                     )}
                   </Form>
-                  {owner && (
+                  {owner && !d.members?.length && (
                     <details>
                       <summary>Merge pair</summary>
                       <p>
                         The left record survives. Choose each value to keep. The
                         right record will be archived.
                       </p>
-                      <Form action="decide" id={d.id} className="space-y-3">
+                      <Form
+                        action="decide"
+                        id={d.id}
+                        expected={version(d)}
+                        className="space-y-3"
+                      >
+                        <input
+                          type="hidden"
+                          name="leftVersion"
+                          value={version(both[0])}
+                        />
+                        <input
+                          type="hidden"
+                          name="rightVersion"
+                          value={version(both[1])}
+                        />
+                        <h2>Consent after merge</h2>
+                        {[mergePreview(both[0], both[1]).c].map((c) => (
+                          <div key={c.id}>
+                            {c.phones.map((p) => (
+                              <p key={p.id}>
+                                {p.e164 || p.raw_input} · WhatsApp{" "}
+                                {consent(c, "whatsapp", p)} · SMS{" "}
+                                {consent(c, "sms", p)} · Call{" "}
+                                {consent(c, "call", p)}
+                              </p>
+                            ))}
+                          </div>
+                        ))}
                         {mergeFields.map((k) => (
                           <fieldset key={k} className="grid grid-cols-2 gap-4">
                             <legend>
@@ -197,7 +248,7 @@ export default async function Page({
             })}
             <div className="line">
               {page > 1 && <Link href={"?page=" + (page - 1)}>Previous</Link>}
-              {pairs.length > page * 10 && (
+              {total > page * 10 && (
                 <Link href={"?page=" + (page + 1)}>Next</Link>
               )}
             </div>
@@ -205,10 +256,22 @@ export default async function Page({
         );
       }
       default: {
+        if (
+          parts.length !== 2 ||
+          parts[0] !== "contacts" ||
+          !/^[-a-f0-9]{36}$/.test(parts[1])
+        )
+          notFound();
+        const s = await db.profile(parts[1]);
         const c = profiles(s).find((c) => route === "/contacts/" + c.id);
         if (!c) notFound();
         return (
-          <Detail c={c} s={s} audit={owner ? await repo!.audit() : undefined} />
+          <Detail
+            c={c}
+            s={s}
+            page={page}
+            audit={owner ? await db.audit(c.id, page) : undefined}
+          />
         );
       }
     }

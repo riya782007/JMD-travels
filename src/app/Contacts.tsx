@@ -1,38 +1,34 @@
+import type { Directory } from "@/server/repo/types";
 import Link from "next/link";
 import {
   channels,
   networks,
   permissions,
-  profiles,
-  type State,
+  type Profile,
   type Fields,
 } from "@/domain/model";
-import {
-  consent,
-  filterContacts,
-  gaps,
-  audience,
-  optional,
-} from "@/domain/audience";
+import { consent, audience, optional } from "@/domain/audience";
 import { provider } from "@/server/verification/registry";
 import { Badge, Form, Input, Select, label } from "./ui";
 const filters: Record<string, readonly string[]> = {
   format: ["valid", "possible_only", "invalid", "missing"],
   network: networks,
   identity: ["confirmed", "unknown"],
-  whatsapp: permissions,
-  sms: permissions,
-  email: permissions,
-  call: permissions,
+  whatsapp: [...permissions, "pending review"],
+  sms: [...permissions, "pending review"],
+  email: [...permissions, "pending review"],
+  call: [...permissions, "pending review"],
   lifecycle: ["active", "needs_review", "archived"],
   emailPresent: ["yes", "no"],
   missing: ["yes", "no"],
   duplicate: ["yes", "no"],
+  shared: ["yes", "no"],
 };
 const names: Fields = {
   emailPresent: "Has valid email",
   missing: "Missing phone",
   duplicate: "Open duplicate",
+  shared: "Shared number",
   whatsapp: "WhatsApp consent",
   sms: "SMS consent",
   email: "Email consent",
@@ -41,29 +37,31 @@ const names: Fields = {
   to: "Through year",
 };
 export default function Contacts({
-  s,
+  directory,
+  candidates,
   f,
   owner,
 }: {
-  s: State;
+  directory: Directory;
+  candidates?: Profile[];
   f: Fields;
   owner: boolean;
 }) {
-  const list = filterContacts(profiles(s), f);
+  const { total, list, gaps } = directory;
   const page = Math.max(1, Number(f.page) || 1);
   const filter = Object.fromEntries(
-    Object.entries(f).filter(([k, v]) => k !== "page" && v),
+    Object.entries(f).filter(([k, v]) => k !== "export" && k !== "page" && v),
   );
   const check = provider().isSimulated;
   return (
     <>
       <div className="line">
         <h1>
-          Contacts <span>{list.length}</span>
+          Contacts <span>{total}</span>
         </h1>
         <div className="line">
           <Link className="secondary" href="/import">
-            Import CSV
+            Import CSV or XLSX
           </Link>
           <Link className="button" href="/contacts/new">
             ＋ Add contact
@@ -71,7 +69,7 @@ export default function Contacts({
         </div>
       </div>
       <div className="metrics">
-        {Object.entries(gaps(list)).map(([k, v]) => (
+        {Object.entries(gaps).map(([k, v]) => (
           <div key={k}>
             <strong>{v}</strong>
             {k}
@@ -149,22 +147,39 @@ export default function Contacts({
             </Form>
           </details>
           {owner ? (
-            <details className="w-full sm:w-auto">
+            <details open={!!candidates} className="w-full sm:w-auto">
               <summary>Export CSV</summary>
               <div className="space-y-3">
-                <p>Exclusions by channel · Reasons may overlap</p>
-                {channels.map((ch) => {
-                  const { included, counts } = audience(list, ch);
-                  return (
-                    <p key={ch}>
-                      {ch} · {included.length} eligible ·{" "}
-                      {list.length - included.length} excluded{" "}
-                      {Object.entries(counts)
-                        .map(([k, v]) => k + " " + v)
-                        .join(", ")}
-                    </p>
-                  );
-                })}
+                <p>
+                  All results is for internal review only. Never use it as a
+                  marketing list.
+                </p>
+                {!candidates ? (
+                  <Link
+                    href={
+                      "/contacts?" +
+                      new URLSearchParams({ ...filter, export: "1" })
+                    }
+                  >
+                    Preview exclusions
+                  </Link>
+                ) : (
+                  channels.map((ch) => {
+                    const { included, counts, considered } = audience(
+                      candidates,
+                      ch,
+                    );
+                    return (
+                      <p key={ch}>
+                        {ch} · {included.length} eligible ·{" "}
+                        {considered - included.length} excluded{" "}
+                        {Object.entries(counts)
+                          .map(([k, v]) => k + " " + v)
+                          .join(", ")}
+                      </p>
+                    );
+                  })
+                )}
                 <Form action="export" filter={filter} className="space-y-3">
                   <div className="flex flex-wrap gap-3">
                     {optional.map((k) => (
@@ -241,7 +256,7 @@ export default function Contacts({
                 </tr>
               </thead>
               <tbody>
-                {list.slice((page - 1) * 50, page * 50).map((c) => (
+                {list.map((c) => (
                   <tr key={c.id}>
                     <td>
                       <Link href={"/contacts/" + c.id}>
@@ -264,6 +279,9 @@ export default function Contacts({
                             />
                           )}{" "}
                           {p.e164 || p.raw_input || "—"}
+                          {p.placeholder && (
+                            <Badge value="likely placeholder" />
+                          )}
                         </div>
                       ))}
                     </td>
@@ -287,7 +305,11 @@ export default function Contacts({
                       </td>
                     ))}
                     <td>
-                      <Badge value={consent(c, "whatsapp")} />
+                      {c.phones.map((p) => (
+                        <div key={p.id}>
+                          <Badge value={consent(c, "whatsapp", p)} />
+                        </div>
+                      ))}
                     </td>
                     <td>{c.travel_interests.join(", ") || "—"}</td>
                   </tr>
@@ -295,7 +317,7 @@ export default function Contacts({
               </tbody>
             </table>
           </div>
-          {!list.length && (
+          {!total && (
             <p className="p-8 text-center">
               No contacts here yet. Import a CSV, add a contact or adjust the
               filters.
@@ -305,7 +327,7 @@ export default function Contacts({
       </section>
       <div className="line">
         {[page - 1, page + 1]
-          .filter((n) => n > 0 && (n - 1) * 50 < list.length)
+          .filter((n) => n > 0 && (n - 1) * 50 < total)
           .map((n) => (
             <Link
               key={n}

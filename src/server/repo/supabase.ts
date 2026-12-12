@@ -94,6 +94,10 @@ export class SupabaseRepo implements Repo {
       ]);
     return s;
   }
+  async manualId(id: string) {
+    return (await this.rows("import_rows", "batch_id", [id], "contact_id"))[0]
+      .contact_id!;
+  }
   async profile(id: string) {
     const s = await this.people([id]);
     [s.travel_history, s.import_rows, s.verification_results] =

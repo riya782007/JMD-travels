@@ -11,6 +11,7 @@ export type Summary = {
   review: number;
 };
 export type Repo = {
+  manualId(id: string): Promise<string>;
   actor: Actor;
   list(f: Fields, page: number): Promise<Directory>;
   profile(id: string): Promise<State>;

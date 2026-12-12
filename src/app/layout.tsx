@@ -26,9 +26,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         }}
       >
         {memory && (
-          <div className="banner">
+          <aside aria-label="Demo notice" className="banner">
             Synthetic demo data – not for real customer records
-          </div>
+          </aside>
         )}
         {children}
       </body>

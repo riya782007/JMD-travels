@@ -1,4 +1,6 @@
 "use client";
+import { useRouter } from "next/navigation";
+import { openFile, suggest, type Source } from "@/domain/files";
 import { useState } from "react";
 import type { Details, Issue } from "@/domain/model";
 import { dateText } from "@/domain/clean";
@@ -17,11 +19,12 @@ export default function Upload({
   countries: string[];
   fields: string[];
 }) {
-  const [map, setMap] = useState<{
-    headers: string[];
-    mapping: string[];
-    count: number;
-  }>();
+  const router = useRouter();
+  const [source, setSource] = useState<Source>();
+  const [sheetIndex, setSheetIndex] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [batch, setBatch] = useState("");
+  const map = source?.read(sheetIndex);
   const [items, setItems] = useState<Item[]>();
   const [repeat, setRepeat] = useState(false),
     [busy, setBusy] = useState(false),
@@ -32,29 +35,84 @@ export default function Upload({
         className="space-y-5"
         onSubmit={async (e) => {
           e.preventDefault();
-          const data = new FormData(e.currentTarget),
-            action = items ? "commit" : map ? "preview" : "map";
+          const data = new FormData(e.currentTarget);
+          for (const control of e.currentTarget.querySelectorAll(
+            "select:disabled",
+          )) {
+            const select = control as HTMLSelectElement;
+            if (select.name) data.set(select.name, select.value);
+          }
+          const action = items ? "commit" : map ? "preview" : "map";
           data.set("action", action);
           setBusy(true);
           setError("");
           try {
-            if ((data.get("file") as File).size > 5242880)
-              throw Error("Maximum file size is 5 MB");
-            const result = await (
-              await fetch("/api", {
+            async function send(payload: Record<string, string>) {
+              const form = new FormData();
+              for (const [k, v] of Object.entries(payload)) form.set(k, v);
+              const response = await fetch("/api", {
                 method: "POST",
-                body: data,
+                body: form,
                 headers: { Accept: "application/json" },
-              })
-            ).json();
-            if (result.error) throw Error(result.error);
-            if (result.path) {
-              location.assign(result.path);
+              });
+              const result = await response.json();
+              if (result.error) throw Error(result.error);
+              return result;
+            }
+            if (!source || !map) {
+              const next = await openFile(data.get("file") as File);
+              next.read(0);
+              setRepeat(
+                (await send({ action: "map", hash: next.hash })).repeated,
+              );
+              setSource(next);
+              setBatch(crypto.randomUUID());
               return;
             }
-            setRepeat(result.repeated);
-            if (result.headers) setMap(result);
-            else setItems(result.items);
+            const mapping = JSON.stringify(
+              Object.fromEntries(
+                map.headers.map((h, i) => [h, data.get("column" + i)]),
+              ),
+            );
+            const common = {
+              action,
+              mapping,
+              country: String(data.get("country")),
+            };
+            if (!items) {
+              setItems(
+                (
+                  await send({
+                    ...common,
+                    rows: JSON.stringify(map.rows.slice(0, 50)),
+                  })
+                ).items,
+              );
+              return;
+            }
+            for (let offset = progress; offset < map.rows.length;) {
+              let size = Math.min(500, map.rows.length - offset);
+              let rows = JSON.stringify(map.rows.slice(offset, offset + size));
+              while (new Blob([rows]).size > 3000000 && size > 1) {
+                size = Math.floor(size / 2);
+                rows = JSON.stringify(map.rows.slice(offset, offset + size));
+              }
+              if (new Blob([rows]).size > 4000000)
+                throw Error("Single row is too large");
+              await send({
+                ...common,
+                rows,
+                id: batch,
+                hash: source.hash,
+                name: source.name,
+                total: String(map.rows.length),
+                offset: String(offset),
+                confirm: String(data.get("confirm")),
+              });
+              offset += size;
+              setProgress(offset);
+            }
+            router.push("/import?batch=" + batch);
           } catch (e) {
             setError(e instanceof Error ? e.message : "Upload failed");
           } finally {
@@ -63,21 +121,20 @@ export default function Upload({
         }}
       >
         <fieldset disabled={busy} className="space-y-5 min-w-0">
-          <h2>1 · Choose a CSV</h2>
-          <p>
-            UTF-8 · 5 MB maximum · Up to 20,000 rows. Convert workbooks to CSV
-            first.
-          </p>
+          <h2>1 · Choose CSV or XLSX</h2>
+          <p>5 MB maximum · Up to 20,000 rows · Synthetic data only</p>
           <div className="flex gap-4 flex-wrap">
             <label>
               Contact file
               <input
                 type="file"
-                accept=".csv"
+                accept=".csv,.xlsx"
                 name="file"
                 required
                 onChange={() => {
-                  setMap(undefined);
+                  setSource(undefined);
+                  setSheetIndex(0);
+                  setProgress(0);
                   setItems(undefined);
                   setRepeat(false);
                 }}
@@ -86,6 +143,7 @@ export default function Upload({
             <label>
               Default country
               <select
+                disabled={progress > 0}
                 name="country"
                 defaultValue="IN"
                 onChange={() => setItems(undefined)}
@@ -96,16 +154,43 @@ export default function Upload({
               </select>
             </label>
           </div>
+          {source && source.names.length > 1 && (
+            <label>
+              Worksheet
+              <select
+                disabled={progress > 0}
+                value={sheetIndex}
+                onChange={(e) => {
+                  try {
+                    source.read(+e.target.value);
+                    setSheetIndex(+e.target.value);
+                    setItems(undefined);
+                    setError("");
+                  } catch {
+                    setError("Invalid sheet. Check headers and row limits.");
+                  }
+                }}
+              >
+                {source.names.map((n, i) => (
+                  <option key={n} value={i}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {map?.warning && <p role="alert">{map.warning}</p>}
           {map && (
             <>
-              <h2>2 · Map columns · {map.count} rows</h2>
+              <h2>2 · Map columns · {map.rows.length} rows</h2>
               <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {map.headers.map((h, i) => (
                   <label key={h}>
                     {h}
                     <select
+                      disabled={progress > 0}
                       name={"column" + i}
-                      defaultValue={map.mapping[i]}
+                      defaultValue={suggest(h)}
                       onChange={() => setItems(undefined)}
                     >
                       <option value="">Keep as source</option>
@@ -185,6 +270,12 @@ export default function Upload({
             </>
           )}
         </fieldset>
+        {map && items && (
+          <label>
+            Committed {progress} of {map.rows.length} rows{" "}
+            <progress max={map.rows.length} value={progress} />
+          </label>
+        )}
         {error && <p role="alert">{error}</p>}
         <button disabled={busy}>
           {busy

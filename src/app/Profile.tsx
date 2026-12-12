@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { version } from "@/server/repo/types";
 import {
   channels,
   permissions,
@@ -7,7 +9,7 @@ import {
   type Audit,
 } from "@/domain/model";
 import { dateText } from "@/domain/clean";
-import { eligibility, latest } from "@/domain/audience";
+import { eligibility, latest, consent } from "@/domain/audience";
 import { Badge, Form, Input, Select, Entry } from "./ui";
 const channelName = {
   whatsapp: "WhatsApp",
@@ -27,14 +29,16 @@ export default function Detail({
   c,
   s,
   audit,
+  page,
 }: {
   c: Profile;
   s: State;
+  page: number;
   audit?: Audit[];
 }) {
   const id = c.id,
     merged = c.archived_reason?.startsWith("merged into ");
-  const keys = new Set([id, ...c.phones.map((p) => p.id)]);
+
   return (
     <>
       <div className="line">
@@ -52,7 +56,7 @@ export default function Detail({
         {!merged && (
           <details>
             <summary>Edit contact</summary>
-            <Form action="edit" id={id}>
+            <Form action="edit" id={id} expected={version(c)}>
               <Entry
                 values={{
                   Name: c.display_name,
@@ -94,15 +98,37 @@ export default function Detail({
                 .filter((k) => k !== "email")
                 .map((k) => (
                   <span key={k}>
-                    {channelName[k]}{" "}
-                    <Badge value={latest(c, k)?.status ?? "unknown"} />{" "}
+                    {channelName[k]} <Badge value={consent(c, k, p)} />{" "}
                   </span>
+                ))}
+              <small>
+                {c.events
+                  .filter((e) => e.phone_id === p.id)
+                  .map((e) => (
+                    <span key={e.id}>
+                      {e.channel} · {e.status} · {e.source} · {e.evidence} ·{" "}
+                      {stamp(e.recorded_at)}
+                      <br />
+                    </span>
+                  ))}
+              </small>
+              {s.verification_results
+                .filter((v) => v.phone_id === p.id)
+                .map((v) => (
+                  <p key={v.id}>
+                    {v.evidence} · {v.status} · {stamp(v.checked_at)}
+                  </p>
                 ))}
               {p.raw_input && (
                 <details>
                   <summary>Record evidence</summary>
                   {["network", "identity"].map((action) => (
-                    <Form key={action} action={action} id={id}>
+                    <Form
+                      key={action}
+                      action={action}
+                      id={id}
+                      expected={version(c)}
+                    >
                       <input type="hidden" name="phone" value={p.id} />
                       {action === "network" && (
                         <Select name="status" options={networks} />
@@ -128,7 +154,7 @@ export default function Detail({
             <details>
               <summary>Add phone or email</summary>
               {["phone", "email"].map((k) => (
-                <Form key={k} action={k} id={id}>
+                <Form key={k} action={k} id={id} expected={version(c)}>
                   <Input name="value" title={k} />
                   <button>Add {k}</button>
                 </Form>
@@ -138,25 +164,48 @@ export default function Detail({
         </section>
         <section className="space-y-4">
           <h2>Marketing consent</h2>
-          {channels.map((ch) => {
-            const e = latest(c, ch),
-              result = eligibility(c, ch);
-            return (
-              <article key={ch}>
-                <b>{channelName[ch]}</b>{" "}
-                <Badge value={e?.status ?? "unknown"} />{" "}
-                {result.eligible ? "Eligible" : result.reasons.join(" · ")}{" "}
-                <small>
-                  {result.warnings.join(", ")} {stamp(e?.recorded_at)}{" "}
-                  {e?.source} {e?.evidence}
-                </small>
-              </article>
-            );
-          })}
+          {channels.flatMap((ch) =>
+            (ch === "email" ? [undefined] : c.phones).map((p) => {
+              const e = latest(c, ch, p),
+                result = eligibility(c, ch, p);
+              return (
+                <article key={ch + (p?.id || "")}>
+                  <b>
+                    {channelName[ch]} {p?.e164}
+                  </b>{" "}
+                  <Badge value={consent(c, ch, p)} />{" "}
+                  {result.eligible ? "Eligible" : result.reasons.join(" · ")}
+                  <small>
+                    {result.warnings.join(", ")} {stamp(e?.recorded_at)}{" "}
+                    {e?.source} {e?.evidence}
+                  </small>
+                  {audit && e?.needs_review && (
+                    <Form action="confirm" id={id} expected={version(c)}>
+                      <input type="hidden" name="channel" value={ch} />
+                      <input type="hidden" name="event" value={e.id} />
+                      {p && <input type="hidden" name="phone" value={p.id} />}
+                      <Input name="evidence" title="Review evidence" />
+                      <button>Confirm evidence</button>
+                    </Form>
+                  )}
+                </article>
+              );
+            }),
+          )}
           {!merged && (
             <details>
               <summary>Record consent</summary>
-              <Form action="consent" id={id}>
+              <Form action="consent" id={id} expected={version(c)}>
+                <label>
+                  Phone (ignored for email)
+                  <select name="phone">
+                    {c.phones.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.e164 || p.raw_input || "Missing"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <Select name="channel" options={channels} />
                 <Select name="status" options={permissions} />
                 <Input name="source" />
@@ -218,43 +267,39 @@ export default function Detail({
       </section>
       {audit && (
         <section>
-          <details>
+          <details open={page > 1}>
             <summary>Audit trail</summary>
-            {audit
-              .filter((r) =>
-                [r.before, r.after].some(
-                  (v) =>
-                    v &&
-                    typeof v === "object" &&
-                    Object.values(v).some((k) => keys.has(k)),
-                ),
-              )
-              .reverse()
-              .map((r, i) => (
-                <details key={i}>
-                  <summary>
-                    {r.at} · {r.actor} · {r.action} {r.entity}
-                  </summary>
-                  <pre className="whitespace-pre-wrap">
-                    {JSON.stringify(
-                      { before: r.before, after: r.after },
-                      null,
-                      2,
-                    )}
-                  </pre>
-                </details>
-              ))}
+            {page > 1 && (
+              <Link href={"?page=" + (page - 1)}>Newer changes </Link>
+            )}
+            {audit.length === 50 && (
+              <Link href={"?page=" + (page + 1)}>Older changes</Link>
+            )}
+            {audit.map((r, i) => (
+              <details key={i}>
+                <summary>
+                  {r.at} · {r.actor} · {r.action} {r.entity}
+                </summary>
+                <pre className="whitespace-pre-wrap">
+                  {JSON.stringify(
+                    { before: r.before, after: r.after },
+                    null,
+                    2,
+                  )}
+                </pre>
+              </details>
+            ))}
           </details>
         </section>
       )}
       {!merged && (
         <section>
           {c.lifecycle === "archived" ? (
-            <Form action="restore" id={id}>
+            <Form action="restore" id={id} expected={version(c)}>
               <button>Restore</button>
             </Form>
           ) : (
-            <Form action="archive" id={id}>
+            <Form action="archive" id={id} expected={version(c)}>
               <Input name="reason" title="Archive reason" />
               <button className="secondary">Archive contact</button>
             </Form>
