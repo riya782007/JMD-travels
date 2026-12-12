@@ -3,6 +3,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import Papa from "papaparse";
 const shot = async (page: Page, name: string) => {
+  await expect(page.getByText("Loading workspace…")).toHaveCount(0);
+  await expect(page.locator("main h1:visible")).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
   const check = await new AxeBuilder({ page }).analyze();
   expect
@@ -61,6 +63,9 @@ test("owner maps, previews, imports, saves a segment and downloads the exact eli
   );
   await page.getByText(/View contacts/).click();
   await expect(page.locator("tbody tr")).toHaveCount(40);
+  await expect(
+    page.getByRole("heading", { name: /Contacts\s*40/ }),
+  ).toBeVisible();
   await shot(page, "contacts");
   await page.getByText("Test Aarav One", { exact: true }).click();
   await expect(page.getByText(/Synthetic agent 0/).first()).toBeVisible();
@@ -136,4 +141,34 @@ test("simulated provider marks manual contact without implying identity", async 
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+});
+test("findings 7, 8, 10 · nonce, same-origin session, XLSX picker and damaged values", async ({
+  page,
+}) => {
+  const response = await page.goto("/login");
+  const script = response!
+    .headers()
+    ["content-security-policy"].split(";")
+    .find((v) => v.includes("script-src"))!;
+  expect(script).toContain("'nonce-");
+  expect(script).not.toContain("'unsafe-inline'");
+  await signIn(page, "owner");
+  const cookie = (await page.context().cookies()).find((c) => c.name === "jmd");
+  expect(cookie).toMatchObject({
+    httpOnly: true,
+    sameSite: "Strict",
+    path: "/",
+  });
+  expect(cookie!.expires).toBeGreaterThan(Date.now() / 1000 + 3600);
+  await page.goto("/import");
+  await page
+    .getByLabel("Contact file")
+    .setInputFiles("tests/fixtures/legacy_contacts_synthetic.xlsx");
+  await page.getByText("Map columns", { exact: true }).click();
+  await page.getByLabel("Worksheet").selectOption({ label: "Formats" });
+  await page.getByText("Preview", { exact: true }).click();
+  await expect(page.getByText(/Damaged scientific notation/)).toBeVisible();
+  await expect(
+    page.getByRole("table").getByText("+919876500003"),
+  ).toBeVisible();
 });
