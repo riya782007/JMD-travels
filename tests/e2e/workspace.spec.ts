@@ -1,8 +1,19 @@
+import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import Papa from "papaparse";
 const shot = async (page: Page, name: string) => {
   await page.evaluate(() => document.fonts.ready);
+  const check = await new AxeBuilder({ page }).analyze();
+  expect
+    .soft(
+      check.violations.map((v) => [
+        v.id,
+        v.nodes.slice(0, 2).map((n) => n.target),
+      ]),
+      name,
+    )
+    .toEqual([]);
   const session = await page.context().newCDPSession(page);
   const { data } = await session.send("Page.captureScreenshot", {
     format: "webp",
@@ -32,7 +43,7 @@ test("owner maps, previews, imports, saves a segment and downloads the exact eli
   await expect(
     page.getByRole("button", { name: "Run number check" }),
   ).toBeDisabled();
-  await page.getByText("Import CSV", { exact: true }).click();
+  await page.getByText("Import CSV or XLSX", { exact: true }).click();
   await page
     .getByLabel("Contact file")
     .setInputFiles("tests/fixtures/legacy_contacts_synthetic.csv");
@@ -54,6 +65,13 @@ test("owner maps, previews, imports, saves a segment and downloads the exact eli
   await page.getByText("Test Aarav One", { exact: true }).click();
   await expect(page.getByText(/Synthetic agent 0/).first()).toBeVisible();
   await shot(page, "profile");
+  await page.getByRole("link", { name: "Contacts", exact: true }).click();
+  await page.getByText("Test Traveller 9", { exact: true }).click();
+  await page.getByLabel("Review evidence").fill("Synthetic signed note");
+  await page.getByText("Confirm evidence", { exact: true }).click();
+  await expect(
+    page.getByText("Eligible", { exact: false }).first(),
+  ).toBeVisible();
   await page.getByText("Duplicate review", { exact: true }).click();
   await expect(page.getByText("Mark shared number").first()).toBeVisible();
   await shot(page, "review");
@@ -76,9 +94,7 @@ test("owner maps, previews, imports, saves a segment and downloads the exact eli
     { header: true },
   ).data;
   expect(rows.map((r) => [r.display_name, r.e164]).sort()).toEqual([
-    ["Test Aarav One", "+919800000001"],
-    ["Test Traveller 14", "+12025550114"],
-    ["Test Traveller 9", "+12025550101"],
+    ["Test Traveller 9", "+919876500109"],
   ]);
   await page.goto("/import");
   await page
@@ -105,13 +121,13 @@ test("simulated provider marks manual contact without implying identity", async 
   await signIn(page, "owner");
   await page.getByText(/Add contact/).click();
   await page.getByLabel("Name", { exact: true }).fill("Test Mobile");
-  await page.getByLabel("Phone", { exact: true }).fill("+1 202 555 0186");
+  await page.getByLabel("Phone", { exact: true }).fill("+91 98765 00186");
   await page.getByText("Create contact").click();
   await expect(
     page.getByRole("heading", { name: "Test Mobile" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Contacts", exact: true }).click();
-  await page.getByLabel("Check +12025550186").check();
+  await page.getByLabel("Check +919876500186").check();
   await page.getByText("Run number check").click();
   await expect(page.getByText("SIMULATED", { exact: true })).toBeVisible();
   await expect(

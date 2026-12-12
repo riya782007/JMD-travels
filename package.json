@@ -7,9 +7,9 @@
     "build": "next build --webpack",
     "lint": "eslint src scripts tests",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run tests/*.test.ts",
+    "test": "vitest run --reporter=verbose tests/*.test.ts",
     "test:e2e": "playwright test",
-    "test:db": "node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/db.test.ts",
+    "test:db": "node --env-file=.env.local node_modules/vitest/vitest.mjs run --reporter=verbose tests/db.test.ts",
     "seed": "node --env-file=.env.local scripts/seed-users.ts"
   },
   "dependencies": {

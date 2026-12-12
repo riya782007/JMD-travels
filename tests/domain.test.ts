@@ -11,21 +11,30 @@ import { eligibility, escapeCell } from "../src/domain/audience";
 import { preview, commit, readCSV } from "../src/server/import";
 import { MemoryRepo, store } from "../src/server/repo/memory";
 import { provider } from "../src/server/verification/registry";
-import { flow, file, mapping } from "./flows";
+import { chunk, flow, file, mapping } from "./flows";
 const actor = { id: "test", role: "owner" as const };
-test("memory repository full workflow", () => flow(new MemoryRepo(actor)));
+test("findings 3,4,5,9,10 · memory number consent, shared export, merge, review and attachment", () =>
+  flow(new MemoryRepo(actor)));
 test("concurrent writes fail closed", async () => {
   const db = store(),
     a = new MemoryRepo(actor, db),
     b = new MemoryRepo(actor, db);
-  await a.save();
-  await expect(b.save()).rejects.toThrow(/Reload/);
+  await a.commit(chunk([{ Name: "Test Version", Phone: "+919876500101" }]));
+  const c = (await a.list({}, 1)).list[0];
+  const command = {
+    action: "archive",
+    reason: "Test",
+    id: c.id,
+    expected: c.created_at,
+  };
+  await a.mutate(command);
+  await expect(b.mutate(command)).rejects.toThrow(/Reload/);
 });
 test.each([
-  ["98000 00001", "+919800000001"],
-  ["+91-98000-00001", "+919800000001"],
-  ["09800000001", "+919800000001"],
-  ["0091 9800000001", "+919800000001"],
+  ["98765 00001", "+919876500001"],
+  ["+91-98765-00001", "+919876500001"],
+  ["09876500001", "+919876500001"],
+  ["0091 9876500001", "+919876500001"],
   [" (011) 2345.0000 ", "+911123450000"],
   ["+44 7700 900123", "+447700900123"],
   ["+1 202 555 0101", "+12025550101"],
@@ -113,6 +122,7 @@ for (const status of permissions)
             const c = profiles(s)[0];
             c.lifecycle = lifecycle;
             c.events[0].status = status;
+            c.events[0].needs_review = false;
             Object.assign(c.phones[0], { format_status, network_status });
             expect(eligibility(c, "whatsapp").eligible).toBe(
               status === "opted_in" &&
@@ -139,7 +149,7 @@ test("offline providers enforce configuration and deterministic mapping", async 
     ).toThrow();
   const input = Array.from({ length: 10 }, (_, i) => ({
     phoneId: String(i),
-    e164: "+1202555010" + i,
+    e164: "+91987650010" + i,
   }));
   const mock = provider({
     DATA_BACKEND: "memory",

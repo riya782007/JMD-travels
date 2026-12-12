@@ -42,7 +42,8 @@ dbTest(
             expect(read.data).toEqual([]);
         }
         const patch = { created_at: new Date().toISOString() };
-        const body = t === "audit_log" ? { action: "fake" } : patch;
+        const body: Record<string, string> =
+          t === "audit_log" ? { action: "fake" } : patch;
         for (const res of [
           await db.from(t).insert(body),
           await db
