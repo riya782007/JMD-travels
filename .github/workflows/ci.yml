@@ -24,3 +24,29 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+  db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Start standard local stack
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" supabase@3.6.0
+          export PATH="$RUNNER_TEMP/cli/node_modules/.bin:$PATH"
+          supabase --version
+          supabase start > "$RUNNER_TEMP/start.log"
+          docker ps --format '{{.Image}}'
+          umask 077
+          supabase status -o env --override-name auth.anon_key=SUPABASE_ANON_KEY --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY > .env.local
+          echo "SUPABASE_URL=http://127.0.0.1:54321" >> .env.local
+          echo "OWNER_PASSWORD=$(openssl rand -hex 24)" >> .env.local
+          echo "STAFF_PASSWORD=$(openssl rand -hex 24)" >> .env.local
+          pnpm seed
+      - run: SUPABASE_TEST=1 pnpm test:db
