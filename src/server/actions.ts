@@ -4,6 +4,7 @@ import {
   networks,
   permissions,
   profiles,
+  type Profile,
   type Fields,
   type Actor,
   type State,
@@ -13,7 +14,9 @@ import {
   filterContacts,
   csv,
   optional,
-  exportRow,
+  reviewColumns,
+  annotateShared,
+  latest,
 } from "../domain/audience";
 import { details, email, phone, refreshPairs, row, now } from "./import";
 import { provider } from "./verification/registry";
@@ -31,6 +34,64 @@ export const mergeFields = [
   "travel_interests",
   "last_contact_on",
 ];
+
+export function mergePreview(left: Profile, right: Profile) {
+  const c = structuredClone(left);
+  c.phones = [];
+  c.emails = [];
+  c.events = structuredClone([...left.events, ...right.events]);
+  const aliases = new Map<string, string>();
+  const stops = new Set<string>();
+  const ordered = [...left.phones, ...right.phones].sort(
+    (a, b) =>
+      a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
+  );
+  for (const p of ordered) {
+    const prior = c.phones.find((q) => q.e164 && q.e164 === p.e164);
+    const canonical = prior?.id ?? p.id;
+    aliases.set(p.id, canonical);
+    if (!prior)
+      c.phones.push({
+        ...p,
+        contact_id: left.id,
+        is_primary: !c.phones.length,
+      });
+    for (const ch of channels)
+      if (
+        ch !== "email" &&
+        latest(p.contact_id === left.id ? left : right, ch, p)?.status ===
+          "opted_out"
+      )
+        stops.add(canonical + ch);
+  }
+  for (const e of c.events)
+    if (e.phone_id) e.phone_id = aliases.get(e.phone_id)!;
+  for (const p of c.phones)
+    for (const channel of channels)
+      if (
+        stops.has(p.id + channel) &&
+        latest(c, channel, p)?.status !== "opted_out"
+      ) {
+        c.events.push({
+          ...row(),
+          phone_id: p.id,
+          channel,
+          contact_id: c.id,
+          status: "opted_out",
+          source: "merge",
+          evidence: "Existing opt-out preserved",
+          needs_review: false,
+          recorded_by: "",
+          recorded_at: new Date(
+            Math.max(
+              Date.now(),
+              ...c.events.map((e) => Date.parse(e.recorded_at) + 1),
+            ),
+          ).toISOString(),
+        });
+      }
+  return { c, aliases };
+}
 export function decide(s: State, a: Actor, f: Fields) {
   const d = s.duplicate_candidates.find(
     (d) => d.id === f.id && d.status === "open",
@@ -47,6 +108,18 @@ export function decide(s: State, a: Actor, f: Fields) {
     decided_at: now(),
     decision_note: f.note || "",
   };
+  if (d.members?.length) {
+    if (status === "merged") throw Error("Group merge forbidden");
+    if (status === "shared_number")
+      for (const p of s.contact_phones)
+        if (
+          d.members.includes(p.contact_id) &&
+          d.match_key === "same_e164:" + p.e164
+        )
+          p.is_shared = true;
+    Object.assign(d, decision);
+    return;
+  }
   if (status === "merged") {
     owner(a);
     if ([left, right].some((c) => c.lifecycle === "archived"))
@@ -61,22 +134,43 @@ export function decide(s: State, a: Actor, f: Fields) {
             last_contact_precision: right.last_contact_precision,
           });
       }
+
+    const contacts = profiles(s);
+    const { c, aliases } = mergePreview(
+      contacts.find((x) => x.id === left.id)!,
+      contacts.find((x) => x.id === right.id)!,
+    );
+    const pair = [left.id, right.id];
     right.lifecycle = "archived";
     right.archived_reason = "merged into " + left.id;
-    const hasPrimary = s.contact_phones.some(
-      (p) => p.contact_id === left.id && p.is_primary,
-    );
+    for (const v of s.verification_results)
+      v.phone_id = aliases.get(v.phone_id) ?? v.phone_id;
+    // Retain redundant originals on the archived record.
     for (const p of s.contact_phones)
-      if (p.contact_id === right.id && hasPrimary) p.is_primary = false;
-    for (const rows of [
-      s.contact_phones,
-      s.contact_emails,
-      s.travel_history,
-      s.consent_events,
-      s.import_rows,
-    ])
-      for (const r of rows)
-        if (r.contact_id === right.id) r.contact_id = left.id;
+      if (pair.includes(p.contact_id)) {
+        const chosen = c.phones.find((q) => q.id === p.id);
+        if (chosen) Object.assign(p, chosen);
+        else p.contact_id = right.id;
+      }
+    const seen = new Set<string>();
+    for (const m of s.contact_emails
+      .filter((e) => pair.includes(e.contact_id))
+      .sort(
+        (a, b) =>
+          a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
+      )) {
+      m.contact_id =
+        m.normalized && seen.has(m.normalized) ? right.id : left.id;
+      if (m.normalized) seen.add(m.normalized);
+    }
+    for (const e of c.events) {
+      const old = s.consent_events.find((x) => x.id === e.id);
+      if (old)
+        Object.assign(old, { contact_id: left.id, phone_id: e.phone_id });
+      else s.consent_events.push({ ...e, recorded_by: a.id });
+    }
+    for (const r of [...s.travel_history, ...s.import_rows])
+      if (r.contact_id === right.id) r.contact_id = left.id;
     for (const pair of s.duplicate_candidates)
       if (
         pair.status === "open" &&
@@ -148,7 +242,24 @@ export function edit(s: State, a: Actor, f: Fields) {
       required(f.value);
       s.contact_emails.push(email(f.value, contact_id));
       break;
+    case "confirm":
     case "consent": {
+      const confirmed = f.action === "confirm";
+      if (confirmed) owner(a);
+      const phone_id = f.channel === "email" ? null : f.phone;
+      const profile = profiles(s).find((v) => v.id === contact_id)!;
+      const number = profile.phones.find((p) => p.id === phone_id);
+      if (f.channel !== "email" && !number) throw Error("Choose a phone");
+      const current = latest(
+        profile,
+        z.enum(channels).parse(f.channel),
+        number,
+      );
+      if (confirmed && (!current?.needs_review || current.id !== f.event))
+        throw Error("Review already closed");
+      if (!confirmed && f.status === "opted_in" && current?.needs_review)
+        throw Error("Owner required");
+
       // Keep consecutive decisions ordered even within the same clock tick.
       const last = s.consent_events.reduce(
         (time, e) =>
@@ -160,9 +271,11 @@ export function edit(s: State, a: Actor, f: Fields) {
       s.consent_events.push({
         ...row(),
         contact_id,
+        phone_id,
+        needs_review: false,
         channel: z.enum(channels).parse(f.channel),
-        status: z.enum(permissions).parse(f.status),
-        source: required(f.source),
+        status: confirmed ? "opted_in" : z.enum(permissions).parse(f.status),
+        source: confirmed ? "owner_review" : required(f.source),
         evidence: required(f.evidence),
         recorded_at: new Date(Math.max(Date.now(), last + 1)).toISOString(),
         recorded_by: a.id,
@@ -250,25 +363,28 @@ export function exportList(
   filter: Fields,
   f: Fields,
   selected: string[],
+  candidates?: Profile[],
 ) {
   owner(a);
   const purpose = required(f.purpose);
   const channel =
     f.channel === "all" ? null : z.enum(channels).parse(f.channel);
   const { included, counts } = audience(
-    filterContacts(profiles(s), filter),
+    candidates ?? filterContacts(annotateShared(profiles(s)), filter),
     channel,
   );
   const columns = [
     ...optional.filter((k) => selected.includes(k)),
     "e164",
     "raw_phone",
+    "shared_contacts",
+    ...(!channel ? reviewColumns : []),
   ];
   s.export_logs.push({
     ...row(),
     segment_id: filter.segment || null,
     filter,
-    channel,
+    channel: channel ?? "all",
     columns,
     purpose,
     excluded_counts: counts,
@@ -276,8 +392,5 @@ export function exportList(
     exported_by: a.id,
     exported_at: now(),
   });
-  return csv(
-    columns,
-    included.map((c) => exportRow(c, channel)),
-  );
+  return csv(columns, included);
 }

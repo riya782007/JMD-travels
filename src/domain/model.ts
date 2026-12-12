@@ -10,7 +10,7 @@ export const permissions = ["unknown", "opted_in", "opted_out"] as const;
 export type Channel = (typeof channels)[number];
 export type Network = (typeof networks)[number];
 export type Actor = { id: string; role: "owner" | "staff" };
-export type Row = { id: string; created_at: string };
+export type Row = { updated_at?: string; id: string; created_at: string };
 export type Details = {
   display_name: string;
   city: string;
@@ -47,6 +47,9 @@ export type Phone = Row & {
   identity_confirmed_at?: string;
   is_primary: boolean;
   is_shared: boolean;
+  placeholder?: boolean;
+  shared_contacts?: number;
+  blocked?: Channel[];
 };
 export type Email = Row & {
   contact_id: string;
@@ -55,6 +58,8 @@ export type Email = Row & {
   format_status: string;
 };
 export type Consent = Row & {
+  phone_id: string | null;
+  needs_review: boolean;
   contact_id: string;
   channel: Channel;
   status: (typeof permissions)[number];
@@ -64,6 +69,8 @@ export type Consent = Row & {
   recorded_at: string;
 };
 export type Candidate = Row & {
+  members?: string[];
+  match_key?: string;
   contact_a: string;
   contact_b: string;
   reason: string;
@@ -186,7 +193,9 @@ export function profiles(s: State) {
   for (const e of s.consent_events) map.get(e.contact_id)?.events.push(e);
   for (const d of s.duplicate_candidates)
     if (d.status === "open")
-      for (const id of [d.contact_a, d.contact_b]) {
+      for (const id of d.members?.length
+        ? d.members
+        : [d.contact_a, d.contact_b]) {
         const c = map.get(id);
         if (c) c.open = true;
       }

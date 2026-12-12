@@ -80,42 +80,61 @@ export function dateText(c: Details) {
   );
 }
 const fold = (s: string) => (s || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+export const nameKey = (s: string) =>
+  fold(s).replace(/^(?:(?:mr|mrs|ms|dr|shri|smt|kumari)\.?\s+)+/, "");
 export function detectDuplicates(contacts: Profile[]) {
-  const index = new Map<string, string[]>(),
-    pairs = new Map<
-      string,
-      { contact_a: string; contact_b: string; reason: string }
-    >();
+  const groups = new Map<string, Set<string>>();
   for (const c of contacts) {
     if (c.lifecycle === "archived") continue;
     function add(reason: string, value?: string | null) {
       if (!value) return;
-      const key = reason + ":" + value,
-        ids = index.get(key) ?? [];
-      if (ids.at(-1) === c.id) return;
-      for (const id of ids) {
-        const [contact_a, contact_b] = [c.id, id].sort();
+      const key = reason + ":" + value;
+      if (!groups.has(key)) groups.set(key, new Set());
+      groups.get(key)!.add(c.id);
+    }
+    for (const p of c.phones) add("same_e164", p.e164);
+    for (const e of c.emails) add("same_email", e.normalized);
+    if (nameKey(c.display_name) && fold(c.city))
+      add(
+        "similar_name_same_city",
+        nameKey(c.display_name) + "|" + fold(c.city),
+      );
+  }
+  const pairs = new Map<
+    string,
+    {
+      contact_a: string;
+      contact_b: string;
+      reason: string;
+      members: string[];
+      match_key: string;
+    }
+  >();
+  for (const [match_key, ids] of groups) {
+    if (ids.size < 2) continue;
+    const reason = match_key.split(":")[0],
+      members = [...ids].sort();
+    if (ids.size > 5) {
+      pairs.set(match_key, {
+        contact_a: members[0],
+        contact_b: members[1],
+        reason,
+        members,
+        match_key,
+      });
+      continue;
+    }
+    for (const [i, contact_a] of members.entries())
+      for (const contact_b of members.slice(i + 1)) {
         pairs.set([contact_a, contact_b, reason].join(), {
           contact_a,
           contact_b,
           reason,
+          members: [],
+          match_key,
         });
-        if (pairs.size > 100000)
-          throw Error(
-            "Too many duplicate pairs. Split the file and review repeated placeholders.",
-          );
       }
-      ids.push(c.id);
-      index.set(key, ids);
-    }
-    for (const p of c.phones) add("same_e164", p.e164);
-    for (const e of c.emails) add("same_email", e.normalized);
-    const name = fold(c.display_name).replace(
-      /^(?:(?:mr|mrs|ms|dr|shri|smt|kumari)\.?\s+)+/,
-      "",
-    );
-    if (name && fold(c.city))
-      add("similar_name_same_city", JSON.stringify([name, fold(c.city)]));
   }
   return [...pairs.values()];
 }
