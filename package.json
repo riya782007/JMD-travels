@@ -1,1 +1,41 @@
-{"name":"jmd-contacts","private":true,"packageManager":"pnpm@11.25.0","scripts":{"dev":"next dev --webpack","build":"next build --webpack","lint":"eslint src scripts tests","typecheck":"tsc --noEmit","test":"vitest run tests/*.test.ts","test:e2e":"playwright test","test:db":"node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/db.test.ts","seed":"node --env-file=.env.local scripts/seed-users.ts"},"dependencies":{"@fontsource-variable/noto-sans":"^5.3.1","@fontsource-variable/noto-sans-devanagari":"^5.3.2","@supabase/supabase-js":"^2.120.0","libphonenumber-js":"^1.13.18","next":"^16.5.1","papaparse":"^5.7.1","react":"^19.3.1","react-dom":"^19.3.1","zod":"^4.6.7"},"devDependencies":{"@electric-sql/pglite":"^0.6.3","@playwright/test":"^1.66.0","@tailwindcss/postcss":"^4.3.5","@types/node":"^26.6.12","@types/papaparse":"^5.5.2","@types/react":"^19.3.3","@types/react-dom":"^19.3.0","eslint":"^9.39.5","eslint-config-next":"^16.5.1","prettier":"^3.10.2","tailwindcss":"^4.3.5","typescript":"^5.9.3","vitest":"^5.1.2"}}
+{
+  "name": "jmd-contacts",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "lint": "eslint src scripts tests",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:db": "node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/db.test.ts",
+    "seed": "node --env-file=.env.local scripts/seed-users.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans": "^5.3.1",
+    "@fontsource-variable/noto-sans-devanagari": "^5.3.2",
+    "@supabase/supabase-js": "^2.120.0",
+    "libphonenumber-js": "^1.13.18",
+    "next": "^16.5.1",
+    "papaparse": "^5.7.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/papaparse": "^5.5.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "prettier": "^3.10.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
