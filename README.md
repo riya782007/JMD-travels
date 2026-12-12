@@ -26,7 +26,7 @@ Open http://localhost:3000 and sign in as owner@example.test or staff@example.te
 
 ### Local Supabase
 
-Install Docker and Supabase CLI 3.6.0. The checked-in project configuration disables public registration. Start a fresh local stack with `supabase start`. Copy the local anon and service-role keys from `supabase status` into .env.local. Keep the URL at http://127.0.0.1:54321. Set DATA_BACKEND=supabase and VERIFICATION_PROVIDER=noop. Run `pnpm seed` and then `pnpm dev`. The seed creates or updates only the two example accounts. The service-role key is only used by the seed script. Sessions expire after an hour. Stop the stack with `supabase stop`.
+Install Docker and Supabase CLI 3.6.0. The checked-in project configuration disables public registration. Start a fresh local stack with `supabase start`. Copy the local anon and service-role keys from `supabase status` into .env.local. Keep the URL at http://127.0.0.1:54321. Set DATA_BACKEND=supabase and VERIFICATION_PROVIDER=noop. Run `pnpm seed` and then `pnpm dev`. The seed creates or updates only the two example accounts. The service-role key is only used by the seed script. Supabase SSR renews access tokens. Production configuration requires an HTTPS origin. Stop the stack with `supabase stop`.
 
 ### Checks
 
@@ -45,10 +45,10 @@ Set CHROMIUM_PATH to use an installed Chromium. Browser tests start two local se
 
 ### Five-minute demo
 
-1. **Minute 1** — Sign in as owner. Import tests/fixtures/legacy_contacts_synthetic.csv. Map Advisor to Notes and leave Agent as a source field. [Convert a workbook locally](docs/XLSX_TO_CSV.md) before upload.
-2. **Minute 2** — Preview the ambiguous dates and multiple numbers. Commit 40 rows, download issues and open Test Aarav One. Compare raw and normalised values, evidence and consent.
+1. **Minute 1** — Sign in as owner. Import tests/fixtures/legacy_contacts_synthetic.csv. Map Advisor to Notes and leave Agent as a source field. Alternatively choose the synthetic XLSX and select its first sheet. Regenerate it with `pnpm exec tsx scripts/fixture.ts`.
+2. **Minute 2** — Preview the ambiguous dates and multiple numbers. Commit 40 rows, download issues and open Test Aarav One. Compare the raw and normalised number. Open Test Traveller 9 and confirm the pending WhatsApp event with a synthetic evidence note.
 3. **Minute 3** — Open Duplicate review. Mark the two Test Family entries as sharing a number. Compare a different pair field by field before any merge.
 4. **Minute 4** — Filter WhatsApp consent to unknown. Save and reopen the segment. Reset the filters to see all contacts. The unknown-consent gap counts contacts missing a decision on at least one channel.
-5. **Minute 5** — Review WhatsApp exclusions. Enter a synthetic review purpose and export the three eligible rows from an untouched import. Import e164 as text. Sign out and show the disabled staff export.
+5. **Minute 5** — Review WhatsApp exclusions. Enter a synthetic review purpose and export the one eligible row after the single confirmation. Import e164 as text. Sign out and show the disabled staff export.
 
 See [data model](docs/DATA_MODEL.md), [security](docs/SECURITY.md) and [provider policy](docs/VERIFICATION_PROVIDERS.md).

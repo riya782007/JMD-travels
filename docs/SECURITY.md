@@ -1,15 +1,22 @@
-# Synthetic-only security boundary
+# P0 security boundary
 
-Run locally on a trusted machine. Keep credentials in ignored .env.local and rotate any exposed key. Use different random passwords. Public signup is off. Authenticated sessions use HTTP-only SameSite Strict cookies. The local service-role credential belongs to the seed script alone. Only the anon key plus the signed-in user's token reaches the application database client.
+Use synthetic fixtures only. Never call a fixture number or send to an address. There is no live verification adapter. The runtime guard in tests/domain.test.ts checks for outbound clients and service keys, and Playwright observes the browser workflow.
 
-All tables enforce RLS. Active staff read and edit workspace data. Profile writes are reserved for administration. Only owners read audit and export logs, merge or initiate checks and exports. Security-definer triggers append before and after values. Consent rows cannot be edited directly. An owner merge can move their contact reference. API roles have no delete rights. Archive requires a reason.
+## Sessions and network
 
-Owners state a purpose. Eligible-only is the default. Internal review exports can include excluded contacts. Never use review files for outreach. Import e164 as text. Treat downloads as sensitive. Staff can read individual records and could copy them manually. Application export controls cannot prevent that.
+- Sign-up is disabled locally. The seed script requires the local URL. The web server uses the anon key and the user's session. The service-role credential belongs only to the seed process. Store keys in ignored .env.local, scope by environment and rotate if disclosed.
+- In Supabase mode Zod validates the configured origin on startup. Production requires HTTPS. In development and tests HTTP is limited to localhost or 127.0.0.1. The proxy uses that origin for connect-src and generates a new nonce for Next scripts on every request. Script inline exceptions are disabled. Styles still allow inline declarations. The app denies framing, camera, microphone and geolocation.
+- Cookies use HttpOnly, SameSite Strict, path /, an explicit lifetime and Secure off loopback. The proxy calls Supabase SSR getUser before rendering, copying rotated session cookies to the current request and browser response. Login and logout also use the SSR cookie adapter. Memory sessions expire after seven days or process restart.
+- POST requests must present an HTTP(S) Origin matching Host. Combined with Strict cookies this is the CSRF control. Enforce HTTPS and validate Host at the trusted ingress. The in-process throttle reserves an attempt before checking credentials and retains up to five failures per normalized email and per IP for 15 minutes. Sign-in errors are generic. The ingress must overwrite X-Real-IP and X-Forwarded-For. Use a shared, bounded limiter before multiple replicas or any production use.
 
-Only local synthetic use is approved. Before any pilot, use isolated local, staging and production projects and scoped secret stores. Require HTTPS, secure cookies, hardened CSP, encrypted storage, a tested backup restore, access review and client sign-off. Keep production data out of other environments. No uploaded files persist. Future storage would require private buckets and short-lived signed URLs.
+## Database
 
-## Pending client and counsel decisions
+All tables have RLS. API roles have no direct write grants. Active staff may read workspace data. Only owners see audit and export logs. Authenticated users call scoped security-definer functions with fixed search paths, explicit active-role checks and server-derived actor IDs. Profile administration is separate. A contact, candidate or segment edit checks the displayed timestamp. Merge checks both contacts too. Imports serialize only the batch and matched contacts. Audit triggers record before and after values. A merge may move event and verification references while preserving evidence. There is no delete path.
 
-- Retention periods for contacts, imports, evidence, logs, exports and backups remain open.
-- DPDP requests need a named intake owner, identity checks, a documented erasure and backup process, and a response within 90 days. Archiving alone does not erase data.
-- Incident contact and escalation route remain open. Isolate access, preserve evidence, rotate credentials and involve the responsible owner and counsel.
+The browser reads one synthetic workbook or CSV locally, hashes its bytes, and sends field data to the server for validation. File size checks and hash calculation happen on the client. They are usability checks, not proof of file provenance. The server caps chunk counts, row counts and request sizes. A compressed workbook can expand in browser memory. Never accept untrusted uploads without additional expansion limits. Raw source fields are retained in the database.
+
+Owners state an export purpose. Marketing eligibility is per number and channel. Unknown permission and pending imports are excluded. A shared-number opt-out blocks that channel even outside the filter. Internal review can include suppressed numbers. Never use that file for outreach. Import E.164 as text. CSV cells with formula prefixes are escaped. Staff can see records and download correction reports. Application controls cannot prevent manual copying.
+
+## Before a real-data pilot
+
+Require written approval and isolated local, staging and production projects with HTTPS, scoped secrets, encryption, backup restore tests and a named incident lead. No production data in lower environments. Confirm retention periods for raw imports, contacts, audit history, exports and backups. Agree a DPDP procedure with counsel for intake, identity checks, erasure, backup handling and a response within 90 days. Archiving does not erase data. The incident route is pending client approval. Isolate access, preserve evidence and rotate affected credentials on suspected disclosure.

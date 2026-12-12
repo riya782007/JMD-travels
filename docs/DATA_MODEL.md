@@ -1,18 +1,18 @@
-# How the workspace records evidence
+# P0 record model
 
-Active profiles link Auth users to owner or staff roles. Import batches hold a hash, mapping and counts. Import rows retain raw source columns, mapped values, issues and the resulting contact reference. A warning can coexist with a successfully created contact. Manual entry uses the same validators. Empty mapped rows produce errors. Files themselves are discarded.
+Migration 0002 supersedes the snapshot RPCs in 0001. Apply both in order. Active profiles bind staff and owner roles to Auth users. Import batches record the file hash, expected count, mapping, creator and committed offset. Import rows retain raw values, parsed fields, warnings, outcomes and linked contacts. Created includes contacts in duplicate review. Attachments are counted separately.
 
-Contacts hold names, cities, tags, interests, notes and last-contact precision. A day date uses last_contact_on. A partial date uses last_contact_year and optionally last_contact_month. Unknown dates stay empty. Travel history records trips and provenance separately. Email format is valid, invalid or missing. Syntax never verifies an address.
+Contacts hold names, locations, notes, tags, interests and last-contact precision. The year and month columns keep partial dates separate from full dates. A travel interest alone never creates trip history. An invalid or missing phone without usable email, or scientific notation damage, sets needs_review. Archive requires a reason.
 
-| Fact | Values and meaning |
+| Fact | Meaning |
 | --- | --- |
-| Phone format | valid matches metadata, possible_only has a plausible length, invalid fails parsing or length, missing is blank |
-| Network | not_checked has no determination, active indicates reported service, inactive indicates reported disconnection, unreachable may be temporary, unknown is inconclusive |
-| Identity | unknown until a person confirms the customer with evidence, then confirmed |
-| Marketing consent | unknown without an explicit decision, opted_in grants that channel, opted_out withdraws it |
+| Format | Valid matches metadata. Possible only means plausible length. Invalid fails validation. Missing means blank. |
+| Network | Not checked has no determination. Active, inactive, unreachable and unknown record independent results. |
+| Identity | Unknown until a person confirms the customer with evidence. |
+| Permission | Unknown by default. An explicit opt-in can grant permission. Opt-out suppresses it. A legacy opt-in requires owner review. |
 
-Contact phones preserve raw input and E.164 where possible. Verification runs group append-only results. Consent events retain source, evidence, actor and time. The current_consent view selects the latest event for each contact and channel. No row means unknown. The application uses contact-level channel consent, including when a contact has multiple phones. Review this scope before real use.
+Verification runs and results preserve check history. Each consent event describes one channel and one phone, or a null phone for email. STOP and no msgs add suppressions on each supplied phone and on email. The current_consent view prefers a recorded decision over pending evidence. Among decided events the newest wins, with opt-out winning a timestamp tie. Confirmation appends evidence. Migration keeps unscoped legacy events for audit, expands prior suppressions and only proposes a historical phone grant when the phone is unambiguous.
 
-Eligibility requires active lifecycle and an opt-in for the selected channel. Email requires valid syntax. WhatsApp, SMS and calls require at least one valid phone without an inactive result. Unknown identity warns. The rule permits unchecked numbers. The rule never authorises sending in P0.
+Duplicate keys are E.164, normalized email or normalized name and city. Up to five contacts generate pair reviews. Larger groups get one review item per key and cannot be bulk merged. A merge retains the oldest phone or email row per value. Redundant originals stay on the archived record. Evidence, results, trips and source rows follow the survivor. A new suppression is recorded if merging would lose an existing opt-out.
 
-Duplicate candidates use ordered UUIDs and a reason. Open pairs can be kept separate, marked shared or merged by an owner. The losing record stays archived. Segments save filters and recalculate on opening. Export logs record selected columns, filter, audience, exclusions, actor and purpose. A contact can have multiple exclusion reasons. The append-only audit log stores before and after snapshots.
+Saved segments store URL filters. Marketing exports require active lifecycle, reviewed permission and a valid phone without an inactive result, or a valid email for email export. Identity unknown warns. Each considered row receives one exclusion reason or is included once. A shared-number opt-out wins across the workspace. Internal files include channel decisions, identity, network and a conservative do_not_contact flag when any channel fails. Export logs keep the purpose, actor, columns and counts. Audit logs keep before and after snapshots.

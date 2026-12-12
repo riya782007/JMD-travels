@@ -1,32 +1,62 @@
-# P0 acceptance report
+# P0 refinement verification
 
-Synthetic local checks only. The browser tests run against memory. The database suite uses the real Supabase client, Auth, PostgREST and PostgreSQL with local roles and JWTs.
+All evidence uses synthetic data. Tests named below run in the memory suite unless explicitly marked DB or Playwright. The PR workflow runs the default local Supabase stack in a fresh GitHub Actions Ubuntu runner. This avoids the cloud workspace's Docker storage limit.
 
-| ID | Result | Evidence |
+| ID | Status | Test or evidence |
 | --- | --- | --- |
-| AC1 | Pass | Browser maps Advisor to Notes and previews 40 rows. Preview leaves the repository unchanged. |
-| AC2 | Pass | Summary counts and downloaded issue CSV include the ambiguous date. |
-| AC3 | Pass | Four raw spellings resolve to one E.164 with six distinct pairs. |
-| AC4 | Pass | UK, US and UAE examples retain their country codes. |
-| AC5 | Pass | Missing and invalid examples remain in the 40 imported contacts. |
-| AC6 | Pass | Two family contacts retain their shared phone. |
-| AC7 | Pass | Both repositories preserve chosen fields and evidence, archive the loser and record the change. Staff merge is denied. |
-| AC8 | Pass | Independent initial states and manual evidence and timestamp checks pass. |
-| AC9 | Pass | The later opt-out excludes the record and both events remain. |
-| AC10 | Pass | Unknown consent is counted among exclusions. Only three expected WhatsApp rows download. |
-| AC11 | Pass | The unknown WhatsApp segment reopens with 36 rows. Repository tests compare gap counts. |
-| AC12 | Pass | Purpose, role, formula escaping, phone columns and export logging are checked. |
-| AC13 | Pass | Repeated file shows confirmation and the service rejects unconfirmed repeats. |
-| AC14 | Pass | Direct owner and staff deletes fail. Memory rejects removal. |
-| AC15 | Pass | Agent is visible on the profile. |
-| AC16 | Pass | Ambiguous and invalid dates warn. Partial dates keep year or month precision. |
-| AC17 | Pass | Noop disables checks. Mock produces recorded, audited results with a visible SIMULATED badge on mobile. |
-| AC18 | Pass | Source guard checks runtime network calls and service key references. Browser records only local requests. |
-| AC19 | Pass | Lint, typecheck, build, 46 unit and memory tests, 2 database tests and 3 browser tests passed locally. |
+| AC1 | Pass | AC1–AC6 read-only preview and Playwright owner mapping, plus workbook picker |
+| AC2 | Pass | Owner summary and downloaded error CSV, findings 3–5 attachment assertion |
+| AC3 | Pass | AC1–AC6 asserts four preserved raw spellings, one E.164, six pairs plus a family pair |
+| AC4 | Pass | preserves and parses table tests for UK, US and UAE numbering plans |
+| AC5 | Pass | bad and multi-value cells remain visible, AC1–AC6 review filter |
+| AC6 | Pass | findings 3–5 shared-number decisions in memory and DB |
+| AC7 | Pass | findings 3–5 survivor field, archived loser, verification lineage, audit and RLS matrix |
+| AC8 | Pass | findings 3 and 9 reject blank manual evidence, both repository flows record network time |
+| AC9 | Pass | findings 3–5 opt-out after opt-in, merged history and suppression |
+| AC10 | Pass | findings 3 and 9 reconcile reasons, Playwright owner exports exactly one confirmed WhatsApp row |
+| AC11 | Pass | Playwright saves and reopens 36 unknown-consent contacts, SQL and memory compute gaps from the same filters |
+| AC12 | Pass | owner and staff browser flows, escape table tests, DB log access checks and internal review columns |
+| AC13 | Pass | repeat-import checkbox, both repository flows retry the same batch and reject a fresh unconfirmed repeat |
+| AC14 | Pass | RLS matrix tests direct deletes as anon, staff and owner on every table |
+| AC15 | Pass | owner browser profile and repository flows retain Agent |
+| AC16 | Pass | dates retain precision without imputation, downloaded ambiguous date |
+| AC17 | Pass | offline providers, simulated provider mobile browser, audited DB result lineage and owner restriction |
+| AC18 | Pass | runtime source guard and same-origin Playwright request observation |
+| AC19 | Pass | lint, typecheck, production build, Vitest, Playwright and standard CLI database workflow |
 
-## Limits and follow-up
+| Refinement | Status | Evidence |
+| --- | --- | --- |
+| A | Pass | finding 1 scale and independent staff writes, version conflict, idempotent chunks, [query plan](docs/SCALE.md) |
+| B | Pass | findings 2 and 7 URL, throttle, cookie and SSR tests, browser nonce check, [controls](docs/SECURITY.md) |
+| C | Pass | findings 3, 4, 5, 9, 10 shared memory and DB flow, shared opt-out outside filter and merge preview |
+| D | Pass | findings 6, 8, 9 and 10 placeholder, XLSX, CSV encoding, headers, attachment, pending review and lifecycle |
+| E | Pass | Playwright desktop workflow and mobile check, axe on import preview, directory, profile and duplicate review |
+| F | Pass | Standard DB job, RLS table matrix, both 20,000-row benchmarks and app quality gates |
 
-- CSV only. The SheetJS CDN returned 403. See docs/XLSX_TO_CSV.md. Recheck official distribution access before adding native workbooks.
-- The default Supabase CLI stack could not start. The registry denied a pull and the full PostgreSQL image exceeded the Docker filesystem. Tests ran with local Supabase Auth v2.199.0, PostgREST v16.7, PostgreSQL 17 Alpine and a loopback gateway. Repeat against a clean standard CLI stack before a pilot.
-- Single-process demo storage is volatile. No full-volume load test has run. Snapshot reads and audit history need profiling. Duplicate generation stops above 100,000 pairs to bound pathological inputs.
-- Confirm actual columns, language, volumes, consent conventions, evidence, export ownership and verification definition before any real-data work. Complete the security checklist separately.
+## Reproduce on a clean checkout
+
+Use Node 24, pnpm 11.25.0 and the lockfile. Follow the README and .github/workflows/ci.yml. Run the DB suite once on a fresh local project. Seeded tests append synthetic evidence and are not intended for a shared database. The separate DB cases are skipped by pnpm test.
+
+The standard job uses Supabase CLI 3.6.0 with the default images observed on the runner.
+
+| Service | Version |
+| --- | --- |
+| PostgreSQL | 17.12.0.006 |
+| GoTrue | v2.199.0 |
+| PostgREST | v16.7 |
+| Kong | 2.8.1 |
+| Storage | v1.106.5 |
+| Studio | 2026.12.07-sha-9140cc7 |
+| Postgres Meta | v1.1.1 |
+| Edge Runtime | v1.81.0 |
+| Realtime | v2.190.3 |
+| Mailpit | v1.31.3 |
+| Vector | 0.58.0-alpine |
+| Logflare | 1.50.15 |
+
+## Limits
+
+- Local tests do not establish hosted performance or production readiness. No project was provisioned. The demo store and limiter are process-local. A shared limiter, reviewed retention rules, incident contact and real-data approval are still required.
+- Imports commit one chunk at a time. A failed chunk can be retried in the open tab. Closing the tab discards the local file and cursor. Already committed rows remain visible.
+- CSV and workbook parsing runs in the browser. Inspect suspicious numeric formats. No parser can restore digits previously lost by spreadsheet conversion.
+- Large exports read successive filtered pages into server memory. They do not lock the directory during download. Recheck consent immediately before any future outreach.
