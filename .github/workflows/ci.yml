@@ -50,3 +50,7 @@ jobs:
           echo "STAFF_PASSWORD=$(openssl rand -hex 24)" >> .env.local
           pnpm seed
       - run: SUPABASE_TEST=1 pnpm test:db
+      - name: Explain filtered page
+        if: always()
+        run: |
+          docker exec supabase_db_JMD-travels psql -U postgres -c "EXPLAIN (ANALYZE,BUFFERS) SELECT * FROM hygiene.matches('{\"city\":\"Demo East\",\"lifecycle\":\"active\"}') ORDER BY display_name,id LIMIT 50;"

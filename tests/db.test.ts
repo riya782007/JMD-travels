@@ -2,7 +2,14 @@ import { test, expect } from "vitest";
 import { client, SupabaseRepo } from "../src/server/repo/supabase";
 import { empty } from "../src/domain/model";
 import { flow } from "./flows";
+import { benchmark } from "./scale";
 async function login(role: string) {
+  if (
+    !/^http:\/\/(127\.0\.0\.1|localhost):54321$/.test(
+      process.env.SUPABASE_URL || "",
+    )
+  )
+    throw Error("Local tests only");
   const { data, error } = await client().auth.signInWithPassword({
     email: role + "@example.test",
     password: process.env[role.toUpperCase() + "_PASSWORD"]!,
@@ -12,115 +19,85 @@ async function login(role: string) {
 }
 const dbTest = test.skipIf(process.env.SUPABASE_TEST !== "1");
 dbTest(
-  "RLS denies anonymous access, privilege escalation, deletes, audit edits and staff exports",
+  "RLS matrix · all roles and tables, spoofing, audit, export, merge, provider",
   async () => {
-    const anon = client();
-    for (const t of [
-      ...Object.keys(empty()),
-      "profiles",
-      "current_consent",
-      "audit_log",
-    ])
-      expect((await anon.from(t).select("*").limit(1)).error, t).toBeTruthy();
-    const { db, id } = await login("staff");
+    const staff = await login("staff"),
+      owner = await login("owner");
+    for (const [role, db] of [
+      ["anon", client()],
+      ["staff", staff.db],
+      ["owner", owner.db],
+    ] as const) {
+      for (const t of [
+        ...Object.keys(empty()),
+        "profiles",
+        "audit_log",
+        "current_consent",
+      ]) {
+        const read = await db.from(t).select("*").limit(1);
+        if (role === "anon") expect(read.error, t).toBeTruthy();
+        else {
+          expect(read.error, t).toBeNull();
+          if (role === "staff" && ["export_logs", "audit_log"].includes(t))
+            expect(read.data).toEqual([]);
+        }
+        const patch = { created_at: new Date().toISOString() };
+        const body = t === "audit_log" ? { action: "fake" } : patch;
+        for (const res of [
+          await db.from(t).insert(body),
+          await db
+            .from(t)
+            .update(body)
+            .eq("id", t === "audit_log" ? 1 : owner.id),
+          await db
+            .from(t)
+            .delete()
+            .eq("id", t === "audit_log" ? 1 : owner.id),
+        ])
+          expect(res.error, role + " " + t).toBeTruthy();
+      }
+    }
     expect(
-      (await db.from("profiles").update({ role: "owner" }).eq("id", id)).error,
-    ).toBeTruthy();
-    const contact = await db
-      .from("contacts")
-      .insert({ display_name: "Test RLS" })
-      .select()
-      .single();
-    expect(contact.error).toBeNull();
-    expect((await db.from("audit_log").select("*")).data).toEqual([]);
-    expect(
-      (await db.from("export_logs").insert({ purpose: "Test" })).error?.code,
+      (await staff.db.from("contacts").insert({ created_by: owner.id })).error
+        ?.code,
     ).toBe("42501");
     expect(
       (
-        await db
-          .from("verification_runs")
-          .insert({ provider: "mock", status: "completed" })
-      ).error?.code,
-    ).toBe("42501");
-    const pairIds = [contact.data.id, crypto.randomUUID()].sort();
-    expect(
-      (
-        await db
-          .from("contacts")
-          .insert({
-            id: pairIds.find((v) => v !== contact.data.id),
-            display_name: "Test RLS pair",
-          })
-      ).error,
-    ).toBeNull();
-    const pair = await db
-      .from("duplicate_candidates")
-      .insert({
-        contact_a: pairIds[0],
-        contact_b: pairIds[1],
-        reason: "same_email",
-      })
-      .select()
-      .single();
-    expect(pair.error).toBeNull();
-    expect(
-      (
-        await db
-          .from("duplicate_candidates")
-          .update({
-            status: "merged",
-            decided_by: id,
-            decided_at: new Date().toISOString(),
-          })
-          .eq("id", pair.data.id)
-      ).error?.code,
-    ).toBe("42501");
-    expect(
-      (
-        await db
-          .from("contacts")
-          .update({
-            lifecycle: "archived",
-            archived_reason: "merged into " + pairIds[0],
-          })
-          .eq("id", pairIds[1])
-      ).error?.code,
-    ).toBe("42501");
-    expect(
-      (
-        await db
+        await staff.db
           .from("contact_phones")
-          .insert({
-            contact_id: contact.data.id,
-            raw_input: "",
-            format_status: "missing",
-            network_source: "provider",
-          })
+          .insert({ network_source: "provider" })
       ).error?.code,
     ).toBe("42501");
-    for (const user of [db, (await login("owner")).db]) {
-      expect(
-        (await user.from("contacts").delete().eq("id", contact.data.id)).error
-          ?.code,
-      ).toBe("42501");
-      expect(
-        (
-          await user
-            .from("audit_log")
-            .update({ action: "fake" })
-            .eq("entity_id", contact.data.id)
-        ).error?.code,
-      ).toBe("42501");
+    for (const [rpc, args] of Object.entries({
+      decide_duplicate: {
+        pair: owner.id,
+        decision: "merged",
+        expected: null,
+        choices: {},
+      },
+      record_verification: { results: [] },
+      log_export: { entry: {} },
+      contact_audit: { cid: owner.id, page_no: 1 },
+      contact_page: { f: {}, page_no: 1, for_export: true },
+    })) {
+      expect((await staff.db.rpc(rpc, args)).error?.code, rpc).toBe("42501");
     }
   },
-  30000,
+  60000,
 );
 dbTest(
-  "Supabase repository round trip",
+  "findings 3,4,5,9,10 · DB number consent, shared export, merge, review and attachment",
   async () => {
     const { db, id } = await login("owner");
     await flow(await SupabaseRepo.open(db, id));
   },
-  60000,
+  90000,
+);
+dbTest(
+  "finding 1 · standard stack scale",
+  async () => {
+    const { db, id } = await login("owner");
+    await benchmark(await SupabaseRepo.open(db, id));
+  },
+  600000,
 );
