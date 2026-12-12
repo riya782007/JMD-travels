@@ -1,0 +1,260 @@
+@import "tailwindcss";
+:root {
+  color: #193349;
+  background: #f4f7fa;
+  font-size: 15px;
+}
+body {
+  min-height: 100vh;
+  overflow-wrap: anywhere;
+}
+.banner {
+  text-align: center;
+  background: #ffefca;
+  color: #805018;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+header {
+  background: #102f45;
+  color: #e1ebf2;
+}
+nav,
+main {
+  width: min(94%, 1250px);
+  margin: auto;
+}
+nav {
+  padding: 1rem 0;
+}
+main {
+  padding: 2rem 0 5rem;
+}
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.brand {
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+a,
+summary {
+  color: #006d69;
+  cursor: pointer;
+  font-weight: 650;
+}
+nav a {
+  color: inherit;
+  font-size: 0.94rem;
+}
+nav a[aria-current] {
+  color: #77e4ce;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+a:hover,
+summary:hover {
+  text-decoration: underline;
+}
+h1 {
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+h1 span {
+  color: #608099;
+  font-weight: 450;
+}
+h2 {
+  font-size: 1.16rem;
+  font-weight: 700;
+}
+section,
+.metrics {
+  border: 1px solid #dae5ec;
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 2px 3px #18354905;
+}
+section {
+  padding: 1.4rem;
+}
+section.p-0 {
+  padding: 0;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  overflow: hidden;
+}
+.metrics div {
+  padding: 1rem 1.35rem;
+  color: #50667a;
+  font-size: 0.9rem;
+  border-left: 3px solid #9ed9d1;
+}
+.metrics strong {
+  display: block;
+  color: #143b4f;
+  font-size: 1.55rem;
+}
+button,
+.button,
+.secondary {
+  display: inline-block;
+  background: #006b66;
+  color: white;
+  border-radius: 8px;
+  font-weight: 630;
+  padding: 0.6rem 1rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+  font-size: 0.92rem;
+}
+.secondary {
+  background: white;
+  color: #224558;
+  border-color: #c6d6e1;
+}
+button:hover,
+.button:hover,
+.secondary:hover {
+  filter: brightness(0.92);
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+label,
+legend {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #395369;
+}
+label::first-letter,
+legend::first-letter,
+h2::first-letter {
+  text-transform: uppercase;
+}
+input:not([type="checkbox"], [type="radio"]),
+select {
+  display: block;
+  border: 1px solid #bdcfdc;
+  border-radius: 7px;
+  padding: 0.58rem 0.75rem;
+  width: 100%;
+  margin-top: 0.32rem;
+  font-size: 0.95rem;
+  font-weight: 450;
+  background: white;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: #006b66;
+}
+:focus-visible {
+  outline: 3px solid #259cdf;
+  outline-offset: 3px;
+}
+details[open] > summary {
+  margin-bottom: 1rem;
+}
+details form {
+  margin-top: 0.85rem;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  text-align: left;
+  font-size: 0.91rem;
+}
+td,
+th {
+  padding: 0.85rem 1rem;
+  border-top: 1px solid #e5ebf0;
+}
+th {
+  color: #597185;
+  background: #f6f9fc;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+}
+tbody tr:hover {
+  background: #f6fbfc;
+}
+small {
+  display: block;
+  color: #5c7083;
+  margin-top: 0.24rem;
+  font-size: 0.83rem;
+}
+.badge {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  background: #edf2f7;
+  color: #425a71;
+  border-radius: 6px;
+  padding: 0.18rem 0.48rem;
+  font-weight: 570;
+  margin: 0.1rem;
+}
+:is(
+  [data-state="active"],
+  [data-state="valid"],
+  [data-state="confirmed"],
+  [data-state="opted_in"]
+) {
+  background: #dcf6ec;
+  color: #11614d;
+}
+:is(
+  [data-state="invalid"],
+  [data-state="inactive"],
+  [data-state="opted_out"],
+  [role="alert"]
+) {
+  background: #ffe7e3;
+  color: #96342e;
+}
+.notice,
+[data-state="SIMULATED"],
+[data-state="missing"] {
+  background: #fff1ce;
+  color: #795314;
+}
+article {
+  border-top: 1px solid #dae5ec;
+  padding: 0.8rem 0;
+}
+@media (max-width: 650px) {
+  section {
+    padding: 1rem;
+  }
+  nav .line {
+    order: 3;
+    font-size: 0.85rem;
+    gap: 0.7rem;
+  }
+  form label {
+    max-width: 100%;
+  }
+  td,
+  th {
+    padding: 0.7rem;
+  }
+}
