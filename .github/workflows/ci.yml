@@ -1,0 +1,66 @@
+name: Contact workspace
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      DATA_BACKEND: memory
+      VERIFICATION_PROVIDER: noop
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+  db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Start standard local stack
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" supabase@3.6.0
+          export PATH="$RUNNER_TEMP/cli/node_modules/.bin:$PATH"
+          supabase --version
+          # A runner may briefly use a Supabase port for an outgoing connection.
+          for attempt in 1 2 3; do
+            if supabase start > "$RUNNER_TEMP/start.log" 2>"$RUNNER_TEMP/start.err"; then
+              break
+            fi
+            if [[ $attempt == 3 ]] || ! grep -Ei 'address already in use|rate exceeded|timeout' "$RUNNER_TEMP/start.err" > /dev/null; then
+              tail -30 "$RUNNER_TEMP/start.err"
+              exit 1
+            fi
+            sleep 15
+          done
+          docker ps --format '{{.Image}}'
+          umask 077
+          supabase status -o env --override-name auth.anon_key=SUPABASE_ANON_KEY --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY > .env.local
+          echo "SUPABASE_URL=http://127.0.0.1:54321" >> .env.local
+          echo "OWNER_PASSWORD=$(openssl rand -hex 24)" >> .env.local
+          echo "STAFF_PASSWORD=$(openssl rand -hex 24)" >> .env.local
+          pnpm seed
+      - run: SUPABASE_TEST=1 pnpm test:db
+      - name: Explain filtered page
+        if: always()
+        run: |
+          docker exec supabase_db_JMD-travels psql -U postgres -c "EXPLAIN (ANALYZE,BUFFERS) SELECT * FROM hygiene.matches('{\"city\":\"Demo East\",\"lifecycle\":\"active\"}') ORDER BY display_name,id LIMIT 50;"
