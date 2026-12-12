@@ -120,15 +120,22 @@ begin
  if jsonb_array_length(item->'issues')>0 then warn=warn+1; end if;
  v=jsonb_populate_record(null::contacts,item->'values');
  if src<>'manual' and hygiene.name_key(v.display_name)<>'' then
+ -- Probe exact address indexes before normalizing any candidate names.
  select array_agg(distinct c.id) into hit from (
- select t.contact_id from jsonb_array_elements(item->'phones') j join contact_phones t on t.e164=j->>'e164' and t.merged_into is null
- union select m.contact_id from contact_emails m where m.normalized=item#>>'{mail,normalized}' and m.merged_into is null
- ) x join contacts c on c.id=x.contact_id where c.lifecycle='active' and hygiene.name_key(c.display_name)=hygiene.name_key(v.display_name);
+   select t.contact_id from contact_phones t
+    where t.e164=any(array(select j->>'e164' from jsonb_array_elements(item->'phones') j))
+      and t.merged_into is null
+   union all
+   select m.contact_id from contact_emails m
+    where m.normalized=item#>>'{mail,normalized}' and m.merged_into is null
+ ) x join contacts c on c.id=x.contact_id
+ where c.lifecycle='active' and hygiene.name_key(c.display_name)=hygiene.name_key(v.display_name);
  if cardinality(hit)=1 then cid=hit[1];attached=true; end if;
  end if;
  if attached then
  perform 1 from contacts where id=cid and lifecycle='active' for update;
  if not found then raise exception 'Contact changed'; end if;
+ update contacts set updated_at=now() where id=cid;
  else
  insert into contacts(display_name,city,notes,tags,travel_interests,last_contact_on,last_contact_year,last_contact_month,last_contact_precision,lifecycle,source_batch_id,created_by)
  values(v.display_name,v.city,v.notes,v.tags,v.travel_interests,v.last_contact_on,v.last_contact_year,v.last_contact_month,v.last_contact_precision,item->>'lifecycle',bid,auth.uid()) returning id into cid;
@@ -312,7 +319,7 @@ begin
  case when for_export then c.notes end notes,
  coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'e164',p.e164,'raw_input',case when for_export then p.raw_input else left(p.raw_input,80) end,'format_status',p.format_status,'network_status',p.network_status,'identity_status',p.identity_status,'network_provider',p.network_provider,'placeholder',p.placeholder,'is_shared',p.is_shared,
  'shared_contacts',case when for_export and p.e164 is not null then (select count(distinct x.contact_id) from contact_phones x where x.e164=p.e164 and x.merged_into is null) else 1 end,
- 'blocked',case when for_export then array(select distinct s.channel from contact_phones x join current_consent s on s.contact_id=x.contact_id and s.phone_id=x.id where x.e164=p.e164 and x.merged_into is null and x.contact_id<>c.id and s.status='opted_out') else '{}'::text[] end) order by p.created_at,p.id) from contact_phones p where p.contact_id=c.id and p.merged_into is null),'[]') phones,
+ 'blocked',case when for_export then array(select distinct s.channel from contact_phones x join current_consent s on s.contact_id=x.contact_id and s.phone_id=x.id where x.e164=p.e164 and x.merged_into is null and s.status='opted_out' and exists(select from contact_phones y where y.e164=p.e164 and y.contact_id<>c.id and y.merged_into is null)) else '{}'::text[] end) order by p.created_at,p.id) from contact_phones p where p.contact_id=c.id and p.merged_into is null),'[]') phones,
  coalesce((select jsonb_agg(jsonb_build_object('id',e.id,'status',e.status,'channel',e.channel,'phone_id',e.phone_id,'needs_review',e.needs_review,'recorded_at',e.recorded_at)) from current_consent e where e.contact_id=c.id),'[]') events,
  coalesce((select jsonb_agg(jsonb_build_object('normalized',m.normalized,'format_status',m.format_status)) from contact_emails m where for_export and m.contact_id=c.id and m.merged_into is null),'[]') emails
  from chosen h join contacts c on c.id=h.id

@@ -1,7 +1,8 @@
 import { test, expect } from "vitest";
 import { client, SupabaseRepo } from "../src/server/repo/supabase";
 import { empty } from "../src/domain/model";
-import { flow } from "./flows";
+import { version } from "../src/server/repo/types";
+import { chunk, flow } from "./flows";
 import { benchmark } from "./scale";
 async function login(role: string) {
   if (
@@ -93,6 +94,40 @@ dbTest(
     await flow(await SupabaseRepo.open(db, id));
   },
   90000,
+);
+dbTest(
+  "finding 1 · independent staff writes and stale versions",
+  async () => {
+    const { db, id } = await login("staff");
+    const repo = await SupabaseRepo.open(db, id);
+    const data = chunk([
+      {
+        Name: "Test Staff One",
+        Phone: "+919876504311",
+        City: "Test concurrency",
+      },
+      {
+        Name: "Test Staff Two",
+        Phone: "+919876504312",
+        City: "Test concurrency",
+      },
+    ]);
+    await repo.commit(data);
+    const ids = (await repo.list({ city: "Test concurrency" }, 1)).list;
+    const people = await Promise.all(
+      ids.map(async (c) => (await repo.profile(c.id)).contacts[0]),
+    );
+    expect(people.every((c) => c.created_by === id)).toBe(true);
+    const commands = people.map((c) => ({
+      action: "archive",
+      id: c.id,
+      reason: "Test archive",
+      expected: version(c),
+    }));
+    await Promise.all(commands.map((f) => repo.mutate(f)));
+    await expect(repo.mutate(commands[0])).rejects.toThrow(/changed/);
+  },
+  30000,
 );
 dbTest(
   "finding 1 · standard stack scale",

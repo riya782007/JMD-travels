@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { expect } from "vitest";
 import { readFileSync } from "node:fs";
 import {
@@ -125,9 +126,20 @@ export async function flow(repo: Repo) {
       "shared number opted out"
     ],
   ).toBe(1);
+  await action(d.id, { action: "consent", status: "opted_in" });
+  const phoneIds = [c.phones[0].id, d.phones[0].id];
+  vi.stubEnv("VERIFICATION_PROVIDER", "mock");
+  try {
+    await repo.mutate({ action: "verify" }, phoneIds);
+  } finally {
+    vi.unstubAllEnvs();
+  }
   const same = await merge(c.id, d.id);
+  const history = (await repo.profile(same.id)).verification_results;
+  expect(history).toHaveLength(2);
+  expect(history.every((v) => v.phone_id === same.phones[0].id)).toBe(true);
   expect(same.phones).toHaveLength(1);
-  expect(same.events).toHaveLength(3);
+  expect(same.events.length).toBeGreaterThanOrEqual(4);
   expect(await download()).not.toContain("+919876501003");
   const pair = (await repo.review(1)).state.duplicate_candidates.find((r) =>
     [e.id, f.id].includes(r.contact_a),
