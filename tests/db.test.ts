@@ -43,6 +43,62 @@ dbTest(
           .insert({ provider: "mock", status: "completed" })
       ).error?.code,
     ).toBe("42501");
+    const pairIds = [contact.data.id, crypto.randomUUID()].sort();
+    expect(
+      (
+        await db
+          .from("contacts")
+          .insert({
+            id: pairIds.find((v) => v !== contact.data.id),
+            display_name: "Test RLS pair",
+          })
+      ).error,
+    ).toBeNull();
+    const pair = await db
+      .from("duplicate_candidates")
+      .insert({
+        contact_a: pairIds[0],
+        contact_b: pairIds[1],
+        reason: "same_email",
+      })
+      .select()
+      .single();
+    expect(pair.error).toBeNull();
+    expect(
+      (
+        await db
+          .from("duplicate_candidates")
+          .update({
+            status: "merged",
+            decided_by: id,
+            decided_at: new Date().toISOString(),
+          })
+          .eq("id", pair.data.id)
+      ).error?.code,
+    ).toBe("42501");
+    expect(
+      (
+        await db
+          .from("contacts")
+          .update({
+            lifecycle: "archived",
+            archived_reason: "merged into " + pairIds[0],
+          })
+          .eq("id", pairIds[1])
+      ).error?.code,
+    ).toBe("42501");
+    expect(
+      (
+        await db
+          .from("contact_phones")
+          .insert({
+            contact_id: contact.data.id,
+            raw_input: "",
+            format_status: "missing",
+            network_source: "provider",
+          })
+      ).error?.code,
+    ).toBe("42501");
     for (const user of [db, (await login("owner")).db]) {
       expect(
         (await user.from("contacts").delete().eq("id", contact.data.id)).error

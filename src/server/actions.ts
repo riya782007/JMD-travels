@@ -148,7 +148,15 @@ export function edit(s: State, a: Actor, f: Fields) {
       required(f.value);
       s.contact_emails.push(email(f.value, contact_id));
       break;
-    case "consent":
+    case "consent": {
+      // Keep consecutive decisions ordered even within the same clock tick.
+      const last = s.consent_events.reduce(
+        (time, e) =>
+          e.contact_id === contact_id && e.channel === f.channel
+            ? Math.max(time, Date.parse(e.recorded_at))
+            : time,
+        0,
+      );
       s.consent_events.push({
         ...row(),
         contact_id,
@@ -156,10 +164,11 @@ export function edit(s: State, a: Actor, f: Fields) {
         status: z.enum(permissions).parse(f.status),
         source: required(f.source),
         evidence: required(f.evidence),
-        recorded_at: now(),
+        recorded_at: new Date(Math.max(Date.now(), last + 1)).toISOString(),
         recorded_by: a.id,
       });
       break;
+    }
     case "identity":
     case "network": {
       const p = s.contact_phones.find(

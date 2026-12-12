@@ -258,3 +258,16 @@ article {
     padding: 0.7rem;
   }
 }
+
+/* Keep phone and email values readable when the preview scrolls horizontally. */
+.scroll td {
+  overflow-wrap: normal;
+  max-width: 26rem;
+  word-break: normal;
+}
+.scroll td:not(:first-child) {
+  min-width: 6rem;
+}
+.scroll td p {
+  min-width: 10rem;
+}

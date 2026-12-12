@@ -29,7 +29,7 @@ function download(body: string, name: string) {
 }
 export async function POST(req: NextRequest) {
   if (
-    !req.headers.get("origin") ||
+    !req.headers.get("origin")?.match(/^https?:/i) ||
     new URL(req.headers.get("origin")!).host !== req.headers.get("host")
   )
     return new Response("Forbidden", { status: 403 });
@@ -89,18 +89,21 @@ export async function POST(req: NextRequest) {
         const mapping = Object.fromEntries(
           headers.map((h, i) => [h, f["column" + i] || ""]),
         );
-        const items = preview(rows, mapping, f.country);
+        const items = preview(
+          f.action === "preview" ? rows.slice(0, 50) : rows,
+          mapping,
+          f.country,
+        );
         if (f.action === "preview")
           return NextResponse.json({
-            items: items
-              .slice(0, 50)
-              .map((i) => ({
-                values: i.values,
-                numbers: i.phones.map((p) => p.e164 ?? p.format_status),
-                email: i.mail.normalized,
-                issues: i.issues,
-                row: i.row_number,
-              })),
+            items: items.slice(0, 50).map((i) => ({
+              values: i.values,
+              consent: i.events.map((e) => e.channel + " " + e.status),
+              numbers: i.phones.map((p) => p.e164 ?? p.format_status),
+              email: i.mail.normalized,
+              issues: i.issues,
+              row: i.row_number,
+            })),
             repeated,
           });
         const batch = commit(

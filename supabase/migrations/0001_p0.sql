@@ -49,7 +49,7 @@ create table consent_events (
  evidence text not null check(trim(evidence)<>''), recorded_by uuid not null default auth.uid() references profiles, recorded_at timestamptz not null default now()
 );
 create view current_consent with (security_invoker=true) as
- select distinct on(contact_id,channel) * from consent_events order by contact_id,channel,recorded_at desc,id desc;
+ select distinct on(contact_id,channel) * from consent_events order by contact_id,channel,recorded_at desc,(status='opted_out') desc,id desc;
 create table travel_history (
  id uuid primary key default gen_random_uuid(), contact_id uuid not null references contacts, destination text,
  travel_year int, travel_month int check(travel_month between 1 and 12), party_size int, notes text,
@@ -191,3 +191,29 @@ begin
 end $$;
 revoke execute on function workspace(),revision(),apply_changes(bigint,jsonb,jsonb,uuid[]),is_staff(),is_owner() from public,anon;
 grant execute on function workspace(),revision(),apply_changes(bigint,jsonb,jsonb,uuid[]),is_staff(),is_owner() to authenticated;
+
+-- A staff session cannot claim a provider run, fabricate a merge archive
+-- or move a closed decision onto another pair.
+create function protect_decision() returns trigger language plpgsql set search_path='' as $$
+begin
+ if tg_table_name='contacts' then
+   if not public.is_owner() and (new.archived_reason like 'merged into %' or old.archived_reason like 'merged into %') then
+     raise exception 'Owner required' using errcode='42501';
+   end if;
+ elsif tg_table_name='duplicate_candidates' then
+   if (new.contact_a,new.contact_b,new.reason) is distinct from (old.contact_a,old.contact_b,old.reason)
+     or old.status <> 'open' or new.decided_by is distinct from auth.uid() or new.decided_at is null then
+     raise exception 'Invalid decision' using errcode='42501';
+   end if;
+ elsif tg_table_name='contact_phones' then
+   if new.network_source='provider' and not public.is_owner() and
+      (new.network_status,new.network_evidence,new.network_source,new.network_provider,new.network_checked_at)
+      is distinct from (old.network_status,old.network_evidence,old.network_source,old.network_provider,old.network_checked_at) then
+     raise exception 'Owner required' using errcode='42501';
+   end if;
+ end if;
+ return new;
+end $$;
+create trigger protect before insert or update on contacts for each row execute function protect_decision();
+create trigger protect before update on duplicate_candidates for each row execute function protect_decision();
+create trigger protect before insert or update on contact_phones for each row execute function protect_decision();

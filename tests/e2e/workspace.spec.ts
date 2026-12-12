@@ -1,9 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import Papa from "papaparse";
 const shot = async (page: Page, name: string) => {
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: "test-results/" + name + ".png" });
+  const session = await page.context().newCDPSession(page);
+  const { data } = await session.send("Page.captureScreenshot", {
+    format: "webp",
+    quality: 94,
+  });
+  writeFileSync("test-results/" + name + ".webp", Buffer.from(data, "base64"));
+  await session.detach();
 };
 async function signIn(page: Page, role: string) {
   await page.goto("/contacts");
@@ -43,6 +49,7 @@ test("owner maps, previews, imports, saves a segment and downloads the exact eli
     "03/04/05",
   );
   await page.getByText(/View contacts/).click();
+  await expect(page.locator("tbody tr")).toHaveCount(40);
   await shot(page, "contacts");
   await page.getByText("Test Aarav One", { exact: true }).click();
   await expect(page.getByText(/Synthetic agent 0/).first()).toBeVisible();
@@ -73,10 +80,44 @@ test("owner maps, previews, imports, saves a segment and downloads the exact eli
     ["Test Traveller 14", "+12025550114"],
     ["Test Traveller 9", "+12025550101"],
   ]);
+  await page.goto("/import");
+  await page
+    .getByLabel("Contact file")
+    .setInputFiles("tests/fixtures/legacy_contacts_synthetic.csv");
+  await page.getByText("Map columns", { exact: true }).click();
+  await expect(page.getByText(/already been imported/)).toBeVisible();
+  await page.getByText("Preview", { exact: true }).click();
+  await expect(page.getByLabel("Confirm repeat import")).toHaveAttribute(
+    "required",
+    "",
+  );
   expect(remote).toEqual([]);
 });
 test("staff can browse but cannot export", async ({ page }) => {
   await signIn(page, "staff");
   await expect(page.getByRole("button", { name: "Export CSV" })).toBeDisabled();
   await expect(page.getByText("Owners only")).toBeVisible();
+});
+test("simulated provider marks manual contact without implying identity", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "owner");
+  await page.getByText(/Add contact/).click();
+  await page.getByLabel("Name", { exact: true }).fill("Test Mobile");
+  await page.getByLabel("Phone", { exact: true }).fill("+1 202 555 0186");
+  await page.getByText("Create contact").click();
+  await expect(
+    page.getByRole("heading", { name: "Test Mobile" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Contacts", exact: true }).click();
+  await page.getByLabel("Check +12025550186").check();
+  await page.getByText("Run number check").click();
+  await expect(page.getByText("SIMULATED", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("table").getByText("inactive", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
 });

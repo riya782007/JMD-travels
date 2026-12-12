@@ -7,6 +7,7 @@ type Item = {
   values: Details;
   email: string;
   numbers: string[];
+  consent: string[];
   issues: Issue[];
 };
 export default function Upload({
@@ -61,119 +62,129 @@ export default function Upload({
           }
         }}
       >
-        <h2>1 · Choose a CSV</h2>
-        <p>
-          UTF-8 · 5 MB maximum · Up to 20,000 rows. Convert workbooks to CSV
-          first.
-        </p>
-        <div className="flex gap-4 flex-wrap">
-          <label>
-            Contact file
-            <input
-              type="file"
-              accept=".csv"
-              name="file"
-              required
-              onChange={() => {
-                setMap(undefined);
-                setItems(undefined);
-                setRepeat(false);
-              }}
-            />
-          </label>
-          <label>
-            Default country
-            <select
-              name="country"
-              defaultValue="IN"
-              onChange={() => setItems(undefined)}
-            >
-              {countries.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {map && (
-          <>
-            <h2>2 · Map columns · {map.count} rows</h2>
-            <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              {map.headers.map((h, i) => (
-                <label key={h}>
-                  {h}
-                  <select
-                    name={"column" + i}
-                    defaultValue={map.mapping[i]}
-                    onChange={() => setItems(undefined)}
-                  >
-                    <option value="">Keep as source</option>
-                    {fields.map((k) => (
-                      <option key={k}>{k}</option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            </div>
-            <p>
-              Consent needs a channel and source, e.g. “whatsapp opted_in:
-              signed form”. STOP excludes all channels.
-            </p>
-          </>
-        )}
-        {repeat && (
-          <div className="notice">
-            This file has already been imported.{" "}
-            {items && (
-              <label>
-                <input type="checkbox" name="confirm" required /> Confirm repeat
-                import
-              </label>
-            )}
+        <fieldset disabled={busy} className="space-y-5 min-w-0">
+          <h2>1 · Choose a CSV</h2>
+          <p>
+            UTF-8 · 5 MB maximum · Up to 20,000 rows. Convert workbooks to CSV
+            first.
+          </p>
+          <div className="flex gap-4 flex-wrap">
+            <label>
+              Contact file
+              <input
+                type="file"
+                accept=".csv"
+                name="file"
+                required
+                onChange={() => {
+                  setMap(undefined);
+                  setItems(undefined);
+                  setRepeat(false);
+                }}
+              />
+            </label>
+            <label>
+              Default country
+              <select
+                name="country"
+                defaultValue="IN"
+                onChange={() => setItems(undefined)}
+              >
+                {countries.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
           </div>
-        )}
-        {items && (
-          <>
-            <h2>3 · Preview · First {items.length} rows</h2>
-            <div className="scroll max-h-96" tabIndex={0}>
-              <table>
-                <thead>
-                  <tr>
-                    {[
-                      "Row",
-                      "Name",
-                      "Phone",
-                      "Email",
-                      "City",
-                      "Last contact",
-                      "Issues",
-                    ].map((h) => (
-                      <th key={h}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((i) => (
-                    <tr key={i.row}>
-                      <td>{i.row}</td>
-                      <td>{i.values.display_name}</td>
-                      <td>{i.numbers.join(" / ")}</td>
-                      <td>{i.email}</td>
-                      <td>{i.values.city}</td>
-                      <td>{dateText(i.values)}</td>
-                      <td>
-                        {i.issues.map((j, k) => (
-                          <p className="text-amber-800" key={k}>
-                            {j.column} · {j.raw} · {j.issue}
-                          </p>
-                        ))}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {map && (
+            <>
+              <h2>2 · Map columns · {map.count} rows</h2>
+              <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {map.headers.map((h, i) => (
+                  <label key={h}>
+                    {h}
+                    <select
+                      name={"column" + i}
+                      defaultValue={map.mapping[i]}
+                      onChange={() => setItems(undefined)}
+                    >
+                      <option value="">Keep as source</option>
+                      {fields.map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              <p>
+                Consent needs a channel and source, e.g. “whatsapp opted_in:
+                signed form”. STOP excludes all channels.
+              </p>
+            </>
+          )}
+          {repeat && (
+            <div className="notice">
+              This file has already been imported.{" "}
+              {items && (
+                <label>
+                  <input type="checkbox" name="confirm" required /> Confirm
+                  repeat import
+                </label>
+              )}
             </div>
-          </>
-        )}
+          )}
+          {items && (
+            <>
+              <h2>3 · Preview · First {items.length} rows</h2>
+              <div className="scroll max-h-96" tabIndex={0}>
+                <table>
+                  <thead>
+                    <tr>
+                      {[
+                        "Row",
+                        "Name",
+                        "Phone",
+                        "Email",
+                        "City",
+                        "Last contact",
+                        "Consent",
+                        "Interests",
+                        "Tags",
+                        "Notes",
+                        "Issues",
+                      ].map((h) => (
+                        <th key={h}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((i) => (
+                      <tr key={i.row}>
+                        <td>{i.row}</td>
+                        <td>{i.values.display_name}</td>
+                        <td>{i.numbers.join(" / ")}</td>
+                        <td>{i.email}</td>
+                        <td>{i.values.city}</td>
+                        <td>{dateText(i.values)}</td>
+                        <td>{i.consent.join(", ") || "Unknown"}</td>
+                        <td>{i.values.travel_interests.join(", ")}</td>
+                        <td>{i.values.tags.join(", ")}</td>
+                        <td>{i.values.notes}</td>
+                        <td>
+                          {i.issues.map((j, k) => (
+                            <p className="text-amber-800" key={k}>
+                              {j.column} · {j.raw} · {j.issue}
+                            </p>
+                          ))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </fieldset>
         {error && <p role="alert">{error}</p>}
         <button disabled={busy}>
           {busy

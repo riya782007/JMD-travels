@@ -9,6 +9,20 @@ import {
 import { dateText } from "@/domain/clean";
 import { eligibility, latest } from "@/domain/audience";
 import { Badge, Form, Input, Select, Entry } from "./ui";
+const channelName = {
+  whatsapp: "WhatsApp",
+  sms: "SMS",
+  call: "Call",
+  email: "Email",
+};
+const stamp = (value?: string | null) =>
+  value
+    ? new Date(value).toLocaleString("en-GB", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "UTC",
+      }) + " UTC"
+    : "";
 export default function Detail({
   c,
   s,
@@ -65,22 +79,23 @@ export default function Detail({
               {p.is_shared && <Badge value="Shared" />}
               <p>
                 Format <Badge value={p.format_status} /> {p.line_type} ·{" "}
-                {p.created_at}
+                {stamp(p.created_at)}
               </p>
               <p>
                 Network <Badge value={p.network_status} />{" "}
                 {p.network_provider === "mock" && <Badge value="SIMULATED" />}{" "}
-                {p.network_checked_at} {p.network_evidence}
+                {stamp(p.network_checked_at)} {p.network_evidence}
               </p>
               <p>
                 Identity <Badge value={p.identity_status} />{" "}
-                {p.identity_confirmed_at} {p.identity_evidence}
+                {stamp(p.identity_confirmed_at)} {p.identity_evidence}
               </p>
               {channels
                 .filter((k) => k !== "email")
                 .map((k) => (
                   <span key={k}>
-                    {k} <Badge value={latest(c, k)?.status ?? "unknown"} />{" "}
+                    {channelName[k]}{" "}
+                    <Badge value={latest(c, k)?.status ?? "unknown"} />{" "}
                   </span>
                 ))}
               {p.raw_input && (
@@ -128,12 +143,12 @@ export default function Detail({
               result = eligibility(c, ch);
             return (
               <article key={ch}>
-                <b className="capitalize">{ch}</b>{" "}
+                <b>{channelName[ch]}</b>{" "}
                 <Badge value={e?.status ?? "unknown"} />{" "}
                 {result.eligible ? "Eligible" : result.reasons.join(" · ")}{" "}
                 <small>
-                  {result.warnings.join(", ")} {e?.recorded_at} {e?.source}{" "}
-                  {e?.evidence}
+                  {result.warnings.join(", ")} {stamp(e?.recorded_at)}{" "}
+                  {e?.source} {e?.evidence}
                 </small>
               </article>
             );

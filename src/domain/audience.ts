@@ -6,6 +6,7 @@ export function latest(c: Profile, ch: Channel) {
     .sort(
       (a, b) =>
         Date.parse(b.recorded_at) - Date.parse(a.recorded_at) ||
+        Number(b.status === "opted_out") - Number(a.status === "opted_out") ||
         b.id.localeCompare(a.id),
     )[0];
 }

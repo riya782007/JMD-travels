@@ -12,16 +12,24 @@ export default defineConfig({
     viewport: { width: 1400, height: 910 },
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
-  webServer: {
-    command: "pnpm exec next start -H 127.0.0.1 -p 3280",
-    url: url + "/login",
+  projects: [
+    { name: "noop", grepInvert: /simulated provider/ },
+    {
+      name: "mock",
+      grep: /simulated provider/,
+      use: { baseURL: "http://127.0.0.1:3281" },
+    },
+  ],
+  webServer: ["noop", "mock"].map((mode, i) => ({
+    command: "pnpm exec next start -H 127.0.0.1 -p " + (3280 + i),
+    url: "http://127.0.0.1:" + (3280 + i) + "/login",
     env: {
       DATA_BACKEND: "memory",
-      VERIFICATION_PROVIDER: "noop",
+      VERIFICATION_PROVIDER: mode,
       OWNER_EMAIL: "owner@example.test",
       STAFF_EMAIL: "staff@example.test",
-      OWNER_PASSWORD: process.env.OWNER_PASSWORD,
-      STAFF_PASSWORD: process.env.STAFF_PASSWORD,
+      OWNER_PASSWORD: process.env.OWNER_PASSWORD!,
+      STAFF_PASSWORD: process.env.STAFF_PASSWORD!,
     },
-  },
+  })),
 });
