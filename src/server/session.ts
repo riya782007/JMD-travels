@@ -1,66 +1,87 @@
-import { cookies } from "next/headers";
+import { createServerClient } from "@supabase/ssr";
+import { Attempts, config, cookieOptions } from "./security";
+import { headers, cookies } from "next/headers";
 import { MemoryRepo, store } from "./repo/memory";
-import { SupabaseRepo, client } from "./repo/supabase";
+import { SupabaseRepo } from "./repo/supabase";
 import type { Actor } from "../domain/model";
 import type { Repo } from "./repo/types";
 const globals = globalThis as typeof globalThis & {
   jmd?: {
+    attempts: Attempts;
     sessions: Map<string, { actor: Actor; expires: number }>;
     db: ReturnType<typeof store>;
   };
 };
-const local = (globals.jmd ??= { sessions: new Map(), db: store() });
+const local = (globals.jmd ??= {
+  attempts: new Attempts(),
+  sessions: new Map(),
+  db: store(),
+});
 export const memory = process.env.DATA_BACKEND === "memory";
+
+async function server(writable = false) {
+  const jar = await cookies(),
+    { url, key } = config();
+  return createServerClient(url, key, {
+    cookieOptions: cookieOptions((await headers()).get("host") || ""),
+    cookies: {
+      getAll: () => jar.getAll(),
+      setAll(values) {
+        if (writable)
+          for (const { name, value, options } of values)
+            jar.set(name, value, options);
+      },
+    },
+  });
+}
 export async function login(email: string, password: string) {
-  if (!password || !email) return false;
-  let token = "";
-  if (memory) {
+  const h = await headers();
+  const ip =
+    h.get("x-real-ip") ||
+    h.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||
+    "local";
+  return local.attempts.tryLogin(email || "", ip, async () => {
+    if (!email || !password) return false;
+    if (!memory)
+      return !!(
+        await (await server(true)).auth.signInWithPassword({ email, password })
+      ).data.user;
     for (const role of ["owner", "staff"] as const) {
       const key = role.toUpperCase();
       if (
         email === process.env[key + "_EMAIL"] &&
         password === process.env[key + "_PASSWORD"]
       ) {
-        token = crypto.randomUUID();
+        const token = crypto.randomUUID(),
+          options = cookieOptions(h.get("host") || "");
         local.sessions.set(token, {
-          actor: { id: role, role },
-          expires: Date.now() + 3600000,
+          actor: { role, id: role },
+          expires: Date.now() + options.maxAge * 1000,
         });
-        break;
+        (await cookies()).set("jmd", token, options);
+        return true;
       }
     }
-  } else {
-    const { data } = await client().auth.signInWithPassword({
-      email,
-      password,
-    });
-    token = data.session?.access_token ?? "";
-  }
-  if (!token) return false;
-  (await cookies()).set("jmd", token, {
-    httpOnly: true,
-    sameSite: "strict",
-    path: "/",
-    maxAge: 3600,
+    return false;
   });
-  return true;
 }
 export async function logout() {
+  if (!memory) {
+    await (await server(true)).auth.signOut({ scope: "local" });
+    return;
+  }
   const jar = await cookies();
-  local.sessions.delete(jar.get("jmd")?.value ?? "");
+  local.sessions.delete(jar.get("jmd")?.value || "");
   jar.delete("jmd");
 }
 export async function session(): Promise<Repo | null> {
-  const token = (await cookies()).get("jmd")?.value;
-  if (!token) return null;
   if (memory) {
-    const s = local.sessions.get(token);
+    const s = local.sessions.get((await cookies()).get("jmd")?.value || "");
     return s && s.expires > Date.now()
       ? new MemoryRepo(s.actor, local.db)
       : null;
   }
-  const db = client(token);
-  const { data } = await db.auth.getUser(token);
-  if (!data.user) return null;
-  return SupabaseRepo.open(db, data.user.id);
+  const db = await server();
+  const { data } = await db.auth.getUser();
+  return data.user ? SupabaseRepo.open(db, data.user.id) : null;
 }

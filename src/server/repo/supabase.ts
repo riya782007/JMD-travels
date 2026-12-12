@@ -1,11 +1,10 @@
+import { config } from "../security";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { State, Actor, Audit, Candidate } from "../../domain/model";
 import { changes, type Repo } from "./types";
 export function client(token?: string) {
-  const url = process.env.SUPABASE_URL;
-  if (url !== "http://127.0.0.1:54321")
-    throw Error("Local Supabase URL required");
-  return createClient(url, process.env.SUPABASE_ANON_KEY!, {
+  const { url, key } = config({ ...process.env, DATA_BACKEND: "supabase" });
+  return createClient(url, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
