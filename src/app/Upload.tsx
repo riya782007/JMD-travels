@@ -1,4 +1,5 @@
 "use client";
+import { FileSpreadsheet, ArrowRight, Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { openFile, suggest, type Source } from "@/domain/files";
 import { useState } from "react";
@@ -30,7 +31,18 @@ export default function Upload({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
-    <section>
+    <section className="importer">
+      <ol className="steps">
+        {["Choose file", "Match fields", "Review & import"].map((step, i) => {
+          const stage = items ? 2 : map ? 1 : 0;
+          return (
+            <li key={step} aria-current={i === stage ? "step" : undefined}>
+              <span>{i < stage ? <Check /> : i + 1}</span>
+              {step}
+            </li>
+          );
+        })}
+      </ol>
       <form
         className="space-y-5"
         onSubmit={async (e) => {
@@ -55,6 +67,18 @@ export default function Upload({
                 body: form,
                 headers: { Accept: "application/json" },
               });
+              if (response.status === 413)
+                throw Error(
+                  "This request is too large. Split the file into smaller sheets and check existing rows before retrying.",
+                );
+              if (
+                !response.headers
+                  .get("content-type")
+                  ?.includes("application/json")
+              )
+                throw Error(
+                  "Could not read the response. Check your connection and sign-in before retrying.",
+                );
               const result = await response.json();
               if (result.error) throw Error(result.error);
               return result;
@@ -121,9 +145,11 @@ export default function Upload({
         }}
       >
         <fieldset disabled={busy} className="space-y-5 min-w-0">
-          <h2>1 · Choose CSV or XLSX</h2>
+          <h2>
+            <FileSpreadsheet /> Choose CSV or XLSX
+          </h2>
           <p>5 MB maximum · Up to 20,000 rows · Synthetic data only</p>
-          <div className="flex gap-4 flex-wrap">
+          <div className="fileBox">
             <label>
               Contact file
               <input
@@ -182,7 +208,7 @@ export default function Upload({
           {map?.warning && <p role="alert">{map.warning}</p>}
           {map && (
             <>
-              <h2>2 · Map columns · {map.rows.length} rows</h2>
+              <h2>Column mapping · {map.rows.length} rows</h2>
               <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {map.headers.map((h, i) => (
                   <label key={h}>
@@ -220,7 +246,7 @@ export default function Upload({
           )}
           {items && (
             <>
-              <h2>3 · Preview · First {items.length} rows</h2>
+              <h2>Import preview · First {items.length} rows</h2>
               <div className="scroll max-h-96" tabIndex={0}>
                 <table>
                   <thead>
@@ -277,7 +303,7 @@ export default function Upload({
           </label>
         )}
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>
+        <button disabled={busy} aria-busy={busy}>
           {busy
             ? "Working…"
             : items
@@ -285,6 +311,7 @@ export default function Upload({
               : map
                 ? "Preview"
                 : "Map columns"}
+          <ArrowRight />
         </button>
       </form>
     </section>
