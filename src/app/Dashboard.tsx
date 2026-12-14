@@ -115,7 +115,7 @@ export default async function Dashboard({ db }: { db: Repo }) {
             <Link
               key={d.id}
               className="shortcut"
-              href={"/review/duplicates#pair-" + d.id}
+              href={"/review/duplicates?pair=" + d.id}
             >
               <Avatar name={people.get(d.contact_a) || ""} />
               <span>

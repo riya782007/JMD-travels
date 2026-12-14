@@ -920,10 +920,7 @@ tbody tr:hover {
 [data-state="unknown"]:before {
   background: #98a7bd;
 }
-.pair {
-  scroll-margin-top: 44px;
-}
-.pair:target {
+.pair[aria-current] {
   border-color: #948fff;
 }
 .pair article {

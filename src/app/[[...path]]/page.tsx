@@ -165,6 +165,8 @@ export default async function Page({
         const { state: s, total } = await db.review(page);
         const contacts = new Map(profiles(s).map((c) => [c.id, c]));
         const pairs = s.duplicate_candidates.filter((d) => d.status === "open");
+        const selected = pairs.findIndex((d) => d.id === f.pair);
+        if (selected > 0) pairs.unshift(...pairs.splice(selected, 1));
 
         return (
           <>
@@ -177,6 +179,12 @@ export default async function Page({
                 number.
               </p>
             </div>
+            {f.pair && selected === -1 && (
+              <p role="alert">
+                The selected pair is no longer on this page. Check the current
+                queue before making a decision.
+              </p>
+            )}
             {!total && (
               <section className="empty">
                 <CheckCircle2 />
@@ -193,6 +201,7 @@ export default async function Page({
                 <section
                   key={d.id}
                   id={"pair-" + d.id}
+                  aria-current={d.id === f.pair ? "true" : undefined}
                   className="pair space-y-4"
                 >
                   <h2>

@@ -67,6 +67,31 @@ test("owner maps, previews, imports, saves a segment and downloads the exact eli
     page.getByRole("heading", { name: /Contacts\s*40/ }),
   ).toBeVisible();
   await shot(page, "contacts");
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  await expect(
+    page.getByRole("link", { name: /40\s*Total contacts/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /7\s*Duplicate pairs/ }),
+  ).toBeVisible();
+  await shot(page, "dashboard");
+  const shortcut = page.locator('a[href*="?pair="]').last();
+  const pairId = (await shortcut.getAttribute("href"))!.split("?pair=")[1];
+  await shortcut.click();
+  const selected = page.locator("main section").first();
+  await expect(selected).toHaveAttribute("id", "pair-" + pairId);
+  await expect(selected).toBeInViewport();
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  await page.getByRole("link", { name: /Missing phone/ }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await page.getByLabel("Search contacts").fill("NoSuchTraveller");
+  await page.getByText("Apply filters").click();
+  await expect(
+    page.getByRole("heading", { name: "No matching contacts" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: /Clear filters/ }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(40);
+  await expect(page.getByLabel("Search contacts")).toHaveValue("");
   await page.getByText("Test Aarav One", { exact: true }).click();
   await expect(page.getByText(/Synthetic agent 0/).first()).toBeVisible();
   await shot(page, "profile");
@@ -138,6 +163,11 @@ test("simulated provider marks manual contact without implying identity", async 
   await expect(
     page.getByRole("table").getByText("inactive", { exact: true }),
   ).toBeVisible();
+  await shot(page, "mobile");
+  for (const name of ["WhatsApp consent", "Lifecycle"]) {
+    const box = await page.getByLabel(name).boundingBox();
+    expect(box?.width).toBeGreaterThan(100);
+  }
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
@@ -146,6 +176,11 @@ test("findings 7, 8, 10 · nonce, same-origin session, XLSX picker and damaged v
   page,
 }) => {
   const response = await page.goto("/login");
+  await shot(page, "login");
+  await page.getByRole("button", { name: "Show characters" }).click();
+  await expect(page.getByLabel("Password")).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Hide characters" }).click();
+  await expect(page.getByLabel("Password")).toHaveAttribute("type", "password");
   const script = response!
     .headers()
     ["content-security-policy"].split(";")
