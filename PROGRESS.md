@@ -1,3 +1,18 @@
+# JMD Vacations workspace redesign
+
+Contacts remains the sign-in destination. The [dashboard](docs/screens/dashboard.webp) uses the existing directory, duplicate queue and saved segment queries. Its shortcuts open the relevant filters or bring a selected pair to the top for a human decision. The upload flow retains the mapping, preview, repeat confirmation and commit steps. No migrations, new credentials or changes to authentication, server permissions, providers or RLS are required.
+
+## Visual review
+
+[Sign in](docs/screens/login.webp) · [Contacts](docs/screens/contacts.webp) · [Phone layout](docs/screens/mobile.webp) · [Mobile cards](docs/screens/cards.webp) · [Import preview](docs/screens/preview.webp) · [Profile](docs/screens/profile.webp) · [Duplicate review](docs/screens/review.webp)
+
+## Local verification
+
+- Frozen installation, lint, TypeScript and production build passed.
+- 54 regular tests passed. The five opt-in database tests passed separately using isolated local PostgreSQL, Auth and PostgREST containers with a local gateway and both migrations. Both suites exercised 20,000 synthetic rows.
+- Four Chromium workflows passed with synthetic fixtures. Checks cover owner and staff permissions, dashboard counts, duplicate selection, missing phones, empty search recovery, password visibility, imports, export and mobile controls. Axe scanned sign-in, dashboard, directory, profile, import preview, duplicate review and the mobile directory.
+- All screenshots use synthetic records. No hosted database or external verification provider was used.
+
 # P0 refinement verification
 
 All evidence uses synthetic data. Tests named below run in the memory suite unless explicitly marked DB or Playwright. The PR workflow runs the default local Supabase stack in a fresh GitHub Actions Ubuntu runner. This avoids the cloud workspace's Docker storage limit.
