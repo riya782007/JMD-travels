@@ -12,12 +12,16 @@ import Upload from "../Upload";
 import Contacts from "../Contacts";
 import Detail from "../Profile";
 import { Form, Entry, Input, label } from "../ui";
-const nav = {
-  "/contacts": "Contacts",
-  "/import": "Import",
-  "/review/duplicates": "Duplicate review",
-  "/segments": "Segments",
-};
+import Workspace from "../Workspace";
+import Dashboard from "../Dashboard";
+import { Avatar } from "../Brand";
+import {
+  CheckCircle2,
+  Layers,
+  Files,
+  UserRoundPlus,
+  Upload as UploadIcon,
+} from "lucide-react";
 export default async function Page({
   params,
   searchParams,
@@ -44,6 +48,8 @@ export default async function Page({
   if (route === "/") redirect("/contacts");
   async function screen() {
     switch (route) {
+      case "/dashboard":
+        return <Dashboard db={db} />;
       case "/contacts":
         return (
           <Contacts
@@ -58,11 +64,22 @@ export default async function Page({
       case "/contacts/new":
         return (
           <>
-            <h1>Add contact</h1>
+            <div>
+              <h1>Add contact</h1>
+              <p className="hint">
+                Enter the traveller’s details. You can add more information
+                later.
+              </p>
+            </div>
             <section>
               <Form action="new">
                 <Entry />
-                <button>Create contact</button>
+                <button>
+                  <UserRoundPlus /> Create contact
+                </button>
+                <Link className="secondary" href="/contacts">
+                  Cancel
+                </Link>
               </Form>
             </section>
           </>
@@ -72,10 +89,17 @@ export default async function Page({
           b = summary?.batch;
         return (
           <>
-            <h1>Import contacts</h1>
+            <div>
+              <h1>Import contacts</h1>
+              <p className="hint">
+                Match spreadsheet columns and review the data before saving.
+              </p>
+            </div>
             {b && (
               <section className="space-y-4">
-                <h2>Import summary · {b.original_filename}</h2>
+                <h2>
+                  <UploadIcon /> Import summary · {b.original_filename}
+                </h2>
                 <p>
                   {b.row_count} rows ·{" "}
                   {b.row_count - b.error_count - summary!.attached} created ·{" "}
@@ -96,10 +120,21 @@ export default async function Page({
         const segments = await db.segments();
         return (
           <>
-            <h1>Saved segments</h1>
+            <div>
+              <h1>Saved segments</h1>
+              <p className="hint">
+                Open a saved filter to see matching contacts as your directory
+                changes.
+              </p>
+            </div>
             {!segments.some((v) => !v.archived) && (
-              <section>
-                Apply filters in Contacts and choose Save as segment.
+              <section className="empty">
+                <Layers />
+                <h2>No segments saved yet</h2>
+                <p>Apply filters in Contacts and choose Save as segment.</p>
+                <Link className="button" href="/contacts">
+                  Browse contacts
+                </Link>
               </section>
             )}
             {segments
@@ -130,36 +165,75 @@ export default async function Page({
         const { state: s, total } = await db.review(page);
         const contacts = new Map(profiles(s).map((c) => [c.id, c]));
         const pairs = s.duplicate_candidates.filter((d) => d.status === "open");
+        const selected = pairs.findIndex((d) => d.id === f.pair);
+        if (selected > 0) pairs.unshift(...pairs.splice(selected, 1));
 
         return (
           <>
-            <h1>
-              Duplicate review <span>{total}</span>
-            </h1>
-            {!total && <section>No open pairs.</section>}
+            <div>
+              <h1>
+                Duplicate review <span>{total}</span>
+              </h1>
+              <p className="hint">
+                Compare both records before deciding. Family members may share a
+                number.
+              </p>
+            </div>
+            {f.pair && selected === -1 && (
+              <p role="alert">
+                The selected pair is no longer on this page. Check the current
+                queue before making a decision.
+              </p>
+            )}
+            {!total && (
+              <section className="empty">
+                <CheckCircle2 />
+                <h2>No open pairs</h2>
+                <Link href="/contacts">Return to contacts</Link>
+              </section>
+            )}
             {pairs.map((d) => {
               const both = [
                 contacts.get(d.contact_a)!,
                 contacts.get(d.contact_b)!,
               ];
               return (
-                <section key={d.id} className="space-y-4">
-                  <h2>{label(d.reason)}</h2>
+                <section
+                  key={d.id}
+                  id={"pair-" + d.id}
+                  aria-current={d.id === f.pair ? "true" : undefined}
+                  className="pair space-y-4"
+                >
+                  <h2>
+                    <Files />
+                    {d.reason === "same_e164"
+                      ? "Matching phone number"
+                      : label(d.reason)}
+                  </h2>
                   {!!d.members?.length && (
                     <p>
                       Shared or placeholder group · {d.members.length} records ·{" "}
                       {d.match_key} · Two examples shown
                     </p>
                   )}
-                  <div className="grid grid-cols-2 gap-4">
-                    {both.map((c) => (
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    {both.map((c, index) => (
                       <article key={c.id}>
+                        <Avatar name={c.display_name || ""} />
+                        <small>Record {index + 1}</small>
                         <Link href={"/contacts/" + c.id}>
                           {c.display_name || "Unnamed"}
                         </Link>
                         <p>
-                          {c.city} ·{" "}
-                          {c.phones.map((p) => p.raw_input).join(", ")}
+                          {[
+                            c.city,
+                            c.phones
+                              .map((p) => p.raw_input)
+                              .filter(Boolean)
+                              .join(", "),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </p>
                         <p>{c.emails.map((e) => e.raw_input).join(", ")}</p>
                       </article>
@@ -183,8 +257,8 @@ export default async function Page({
                     <details>
                       <summary>Merge pair</summary>
                       <p>
-                        The left record survives. Choose each value to keep. The
-                        right record will be archived.
+                        Record 1 stays in the directory and record 2 will be
+                        archived. Choose which values to keep.
                       </p>
                       <Form
                         action="decide"
@@ -237,7 +311,7 @@ export default async function Page({
                             ))}
                           </fieldset>
                         ))}
-                        <button name="status" value="merged">
+                        <button className="danger" name="status" value="merged">
                           Confirm merge
                         </button>
                       </Form>
@@ -277,30 +351,8 @@ export default async function Page({
     }
   }
   return (
-    <>
-      <header>
-        <nav className="line">
-          <Link className="brand" href="/contacts">
-            ✈ JMD Vacations
-          </Link>
-          <div className="line">
-            {Object.entries(nav).map(([href, title]) => (
-              <Link
-                key={href}
-                href={href}
-                aria-current={route.startsWith(href) ? "page" : undefined}
-              >
-                {title}
-              </Link>
-            ))}
-          </div>
-          <Form action="logout">
-            <span className="capitalize">{actor.role}</span>
-            <button className="secondary">Sign out</button>
-          </Form>
-        </nav>
-      </header>
-      <main className="space-y-5">{await screen()}</main>
-    </>
+    <Workspace role={actor.role} route={route}>
+      {await screen()}
+    </Workspace>
   );
 }

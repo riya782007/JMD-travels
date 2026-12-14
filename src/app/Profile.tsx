@@ -1,3 +1,5 @@
+import { Avatar } from "./Brand";
+import { Plane, ShieldCheck, ContactRound, FileText } from "lucide-react";
 import Link from "next/link";
 import { version } from "@/server/repo/types";
 import {
@@ -41,7 +43,8 @@ export default function Detail({
 
   return (
     <>
-      <div className="line">
+      <div className="actions profileHeading">
+        <Avatar name={c.display_name || ""} />
         <h1>{c.display_name || "Unnamed contact"}</h1>
         <Badge value={c.lifecycle} />
       </div>
@@ -74,7 +77,10 @@ export default function Detail({
       </section>
       <div className="grid lg:grid-cols-2 items-start gap-5">
         <section className="space-y-4">
-          <h2>Phones & email</h2>
+          <h2>
+            <ContactRound />
+            Phones & email
+          </h2>
           {c.phones.map((p) => (
             <article className="space-y-3" key={p.id}>
               <b>
@@ -163,7 +169,10 @@ export default function Detail({
           )}
         </section>
         <section className="space-y-4">
-          <h2>Marketing consent</h2>
+          <h2>
+            <ShieldCheck />
+            Marketing consent
+          </h2>
           {channels.flatMap((ch) =>
             (ch === "email" ? [undefined] : c.phones).map((p) => {
               const e = latest(c, ch, p),
@@ -226,7 +235,10 @@ export default function Detail({
         </section>
       </div>
       <section>
-        <h2>Travel history</h2>
+        <h2>
+          <Plane />
+          Travel history
+        </h2>
         {s.travel_history
           .filter((t) => t.contact_id === id)
           .map((t) => (
@@ -240,7 +252,13 @@ export default function Detail({
         )}
       </section>
       <section>
-        <h2>Other source fields</h2>
+        <h2>
+          <FileText />
+          Other source fields
+        </h2>
+        {!s.import_rows.some((r) => r.contact_id === id) && (
+          <p className="hint">No imported fields</p>
+        )}
         {s.import_rows
           .filter((r) => r.contact_id === id)
           .map((r) => (
@@ -301,7 +319,7 @@ export default function Detail({
           ) : (
             <Form action="archive" id={id} expected={version(c)}>
               <Input name="reason" title="Archive reason" />
-              <button className="secondary">Archive contact</button>
+              <button className="danger">Archive contact</button>
             </Form>
           )}
         </section>
