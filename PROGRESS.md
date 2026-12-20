@@ -75,3 +75,11 @@ The standard job uses Supabase CLI 3.6.0 with the default images observed on the
 - Imports commit one chunk at a time. A failed chunk can be retried in the open tab. Closing the tab discards the local file and cursor. Already committed rows remain visible.
 - CSV and workbook parsing runs in the browser. Inspect suspicious numeric formats. No parser can restore digits previously lost by spreadsheet conversion.
 - Large exports read successive filtered pages into server memory. They do not lock the directory during download. Recheck consent immediately before any future outreach.
+
+## Owner console · dev/travel-intelligence
+
+- Extended P0 with owner CRM, contact health, retention audiences, consent-aware campaign preparation, creative templates, a seven-stage pipeline, receipts and an executive dashboard. The isolated seed creates 34 synthetic people, 33 enquiries, 22 confirmed or completed bookings and 13 receipts.
+- Added video projects, versioned renders, reference analysis, MP4 editing, private media and an optional approval-gated Omni worker. [Setup, assumptions, demo path and limits](docs/OWNER_CONSOLE.md).
+- Passed frozen install, ESLint, TypeScript, Next production build, 58 unit tests, two offline worker tests and seven Chromium tests. The browser run covered import and duplicate review, campaign preparation, recording a sale, receipt and updated metrics, media download after reload, permission gate, re-edit, attachment and reopening the draft. A separate 8s export was H.264 at 720 × 1280.
+- The six DB tests excluded from the default unit command passed on a separate disposable PostgreSQL, Auth and PostgREST stack with migrations 0001–0003. The P0 20,000-record directory benchmark reported a 403 ms filtered page p95. Owner-only journal RLS, immutable receipts and balance limits passed. Verified the synthetic seed on that stack.
+- No hosted project changes, live provider tests, messages or paid calls. Hosted Storage transfers remain untested. Official artwork, Instagram review, current price and regional account access are outstanding.

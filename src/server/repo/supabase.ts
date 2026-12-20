@@ -1,3 +1,4 @@
+import type { Batch, EventRow } from "@/console/intelligence";
 import { config } from "../security";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 export function client(token?: string) {
@@ -93,6 +94,62 @@ export class SupabaseRepo implements Repo {
         this.rows("consent_events", "contact_id", ids),
       ]);
     return s;
+  }
+  async journal() {
+    owner(this.actor);
+    const events: EventRow[] = [];
+    for (;;) {
+      const { data, error } = await this.db
+        .from("console_events")
+        .select("id,kind,rev,at,body")
+        .order("at", { ascending: false })
+        .order("id")
+        .order("rev")
+        .range(events.length, events.length + 999);
+      if (error) throw Error(error.message);
+      events.push(...data);
+      if (data.length < 1000) return events;
+    }
+  }
+  async append(row: EventRow) {
+    owner(this.actor);
+    const { id, rev, kind, body } = row;
+    const { error } = await this.db
+      .from("console_events")
+      .insert({ id, rev, kind, body });
+    if (error) throw Error("Conflict");
+  }
+  async batches() {
+    owner(this.actor);
+    const { data, error } = await this.db
+      .from("import_batches")
+      .select(
+        "id,original_filename,row_count,created_at,warning_count,error_count,valid_count,status",
+      )
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) throw Error(error.message);
+    return data as Batch[];
+  }
+  async customers() {
+    owner(this.actor);
+    const list = await this.audience({});
+    const index = new Map(list.map((c) => [c.id, c]));
+    for (let i = 0; i < list.length; i += 1000) {
+      const { data, error } = await this.db
+        .from("contacts")
+        .select(
+          "id,created_at,last_contact_on,last_contact_year,last_contact_month,last_contact_precision",
+        )
+        .order("id")
+        .range(i, i + 999);
+      if (error) throw Error(error.message);
+      for (const item of data) {
+        const c = index.get(item.id);
+        if (c) Object.assign(c, item);
+      }
+    }
+    return list;
   }
   async manualId(id: string) {
     return (await this.rows("import_rows", "batch_id", [id], "contact_id"))[0]

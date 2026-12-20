@@ -13,19 +13,25 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
   projects: [
-    { name: "noop", grepInvert: /simulated provider/ },
+    {
+      name: "console",
+      grep: /owner console/,
+      use: { baseURL: "http://127.0.0.1:3282" },
+    },
+    { name: "noop", grepInvert: /simulated provider|owner console/ },
     {
       name: "mock",
       grep: /simulated provider/,
       use: { baseURL: "http://127.0.0.1:3281" },
     },
   ],
-  webServer: ["noop", "mock"].map((mode, i) => ({
+  webServer: ["noop", "mock", "noop"].map((mode, i) => ({
     command: "pnpm exec next start -H 127.0.0.1 -p " + (3280 + i),
     url: "http://127.0.0.1:" + (3280 + i) + "/login",
     env: {
       DATA_BACKEND: "memory",
       VERIFICATION_PROVIDER: mode,
+      JMD_WORKSPACE: i === 2 ? "synthetic" : "test",
       OWNER_EMAIL: "owner@example.test",
       STAFF_EMAIL: "staff@example.test",
       OWNER_PASSWORD: process.env.OWNER_PASSWORD!,

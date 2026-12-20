@@ -1,9 +1,10 @@
-import { LoaderCircle } from "lucide-react";
 export default function Loading() {
   return (
-    <main className="state">
-      <LoaderCircle className="motion-safe:animate-spin" />
+    <main className="skeleton">
       <p role="status">Loading workspace…</p>
+      <div />
+      <div />
+      <div />
     </main>
   );
 }

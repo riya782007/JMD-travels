@@ -1,3 +1,4 @@
+import type { Batch, EventRow } from "@/console/intelligence";
 import type { State, Actor, Audit, Profile, Fields } from "../../domain/model";
 import type { Chunk } from "../import";
 export type Directory = {
@@ -13,6 +14,11 @@ export type Summary = {
 export type Repo = {
   manualId(id: string): Promise<string>;
   actor: Actor;
+  journal(): Promise<EventRow[]>;
+  append(row: EventRow): Promise<void>;
+  batches(): Promise<Batch[]>;
+  customers(): Promise<Profile[]>;
+
   list(f: Fields, page: number): Promise<Directory>;
   profile(id: string): Promise<State>;
   review(page: number): Promise<{ state: State; total: number }>;

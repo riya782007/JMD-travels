@@ -28,11 +28,13 @@ const stamp = (value?: string | null) =>
       }) + " UTC"
     : "";
 export default function Detail({
+  extra,
   c,
   s,
   audit,
   page,
 }: {
+  extra?: React.ReactNode;
   c: Profile;
   s: State;
   page: number;
@@ -48,6 +50,7 @@ export default function Detail({
         <h1>{c.display_name || "Unnamed contact"}</h1>
         <Badge value={c.lifecycle} />
       </div>
+      {extra}
       <section className="space-y-3">
         <p>
           {[c.city, dateText(c), ...c.tags, ...c.travel_interests]
@@ -92,7 +95,14 @@ export default function Detail({
                 {stamp(p.created_at)}
               </p>
               <p>
-                Network <Badge value={p.network_status} />{" "}
+                Network{" "}
+                <Badge
+                  value={
+                    p.network_status === "not_checked"
+                      ? "unverified"
+                      : p.network_status
+                  }
+                />{" "}
                 {p.network_provider === "mock" && <Badge value="SIMULATED" />}{" "}
                 {stamp(p.network_checked_at)} {p.network_evidence}
               </p>

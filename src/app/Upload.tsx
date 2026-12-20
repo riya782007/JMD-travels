@@ -148,7 +148,7 @@ export default function Upload({
           <h2>
             <FileSpreadsheet /> Choose CSV or XLSX
           </h2>
-          <p>5 MB maximum · Up to 20,000 rows · Synthetic data only</p>
+          <p>5 MB maximum · Up to 20,000 rows</p>
           <div className="fileBox">
             <label>
               Contact file

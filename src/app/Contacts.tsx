@@ -1,3 +1,4 @@
+import { Bulk } from "@/console/Bulk";
 import type { Directory } from "@/server/repo/types";
 import Link from "next/link";
 import {
@@ -297,6 +298,9 @@ export default function Contacts({
         <Form action="verify" filter={filter} className="block">
           <div className="line tableBar">
             <h2>Directory</h2>
+            {owner && list.length > 0 && (
+              <Bulk key={list.map((c) => c.id).join()} />
+            )}
             {owner && (
               <div className="actions">
                 {!check && <small>Number checks disabled</small>}
@@ -336,6 +340,15 @@ export default function Contacts({
                     <tr key={c.id}>
                       <td>
                         <div className="person">
+                          {owner && (
+                            <input
+                              type="checkbox"
+                              key={list.map((c) => c.id).join()}
+                              className="chooseContact"
+                              value={c.id}
+                              aria-label={"Select " + c.display_name}
+                            />
+                          )}
                           <Avatar name={c.display_name || ""} />
                           <div>
                             <Link href={"/contacts/" + c.id}>
@@ -379,7 +392,14 @@ export default function Contacts({
                         <td key={k} data-label={headings[index + 2]}>
                           {c.phones.map((p) => (
                             <div key={p.id}>
-                              <Badge value={p[k]} />
+                              <Badge
+                                value={
+                                  k === "network_status" &&
+                                  p[k] === "not_checked"
+                                    ? "unverified"
+                                    : p[k]
+                                }
+                              />
                               {k === "network_status" &&
                                 p.network_provider === "mock" && (
                                   <Badge value="SIMULATED" />

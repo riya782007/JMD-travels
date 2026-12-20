@@ -69,7 +69,7 @@ test("owner maps, previews, imports, saves a segment and downloads the exact eli
   await shot(page, "contacts");
   await page.getByRole("link", { name: "Dashboard" }).click();
   await expect(
-    page.getByRole("link", { name: /40\s*Total contacts/ }),
+    page.getByRole("link", { name: /40\s*Total customers/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /7\s*Duplicate pairs/ }),
