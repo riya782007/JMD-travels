@@ -1,18 +1,26 @@
+import Image from "next/image";
 export function Brand() {
+  const logo = process.env.NEXT_PUBLIC_JMD_LOGO;
   return (
     <span className="brand">
-      <svg aria-hidden="true" viewBox="0 0 44 44" width="42" height="42">
-        <rect width="44" height="44" rx="14" fill="#5956ea" />
-        <path fill="#fff" d="M6 24 36 9l-8 26-7-9 10-12-14 10Z" />
-        <path fill="#9ef3da" d="m17 26 3 2-5 6z" />
-      </svg>
-      <span>
-        JMD <strong>Vacations</strong>
-      </span>
+      {logo?.startsWith("/") && !logo.startsWith("//") ? (
+        <Image
+          src={logo}
+          unoptimized
+          width={150}
+          height={44}
+          style={{ objectFit: "contain" }}
+          alt="JMD Vacations"
+        />
+      ) : (
+        <span>
+          JMD <strong>Vacations</strong>
+        </span>
+      )}
+      <small>Travel Intelligence</small>
     </span>
   );
 }
-
 export function Avatar({ name }: { name: string }) {
   const words = name.trim().split(/\s+/);
   const letters =

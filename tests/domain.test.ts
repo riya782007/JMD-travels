@@ -171,13 +171,19 @@ test("offline providers enforce configuration and deterministic mapping", async 
     (await provider({}).check(input)).every((r) => r.status === "not_checked"),
   ).toBe(true);
 });
-test("runtime has no service key or outbound request code beyond local Supabase and same-origin upload", () => {
+test("runtime has no service key or outbound request code beyond Supabase, signed media PUT and same-origin upload", () => {
   for (const path of readdirSync("src", {
     recursive: true,
     encoding: "utf8",
   }).filter((p) => /\.tsx?$/.test(p))) {
     const src = readFileSync("src/" + path, "utf8")
       .replace(/fetch\(["']\/api["'],/g, "")
+      .replace(
+        path === "console/media.tsx"
+          ? /fetch\(url,\s*\{\s*method:\s*"PUT",/
+          : "__unused__",
+        "",
+      )
       .replaceAll("http://127.0.0.1:54321", "");
     expect(src, path).not.toMatch(
       /SERVICE_ROLE|https?:\/\/|fetch\s*\(|XMLHttpRequest|WebSocket|node:(http|net|tls)|sendBeacon/,

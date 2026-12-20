@@ -1,3 +1,8 @@
+import { Executive } from "@/console/Dashboard";
+import { Sales, Retention, Customer360 } from "@/console/Sales";
+import { Marketing } from "@/console/MarketingPage";
+import { insights, displayDate } from "@/console/intelligence";
+import { VideoPage } from "@/console/VideoPage";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCountries } from "libphonenumber-js/max";
@@ -47,6 +52,39 @@ export default async function Page({
     );
   if (route === "/") redirect("/contacts");
   async function screen() {
+    if (
+      owner &&
+      [
+        "/dashboard",
+        "/bookings",
+        "/pipeline",
+        "/retention",
+        "/campaigns",
+        "/creative",
+        "/video",
+      ].includes(route)
+    ) {
+      const rows = await db.journal();
+      if (route === "/video")
+        return <VideoPage rows={rows} f={f} unit={actor.id} />;
+      const d = insights(
+        rows,
+        route === "/creative" ? [] : await db.customers(),
+      );
+      if (route === "/dashboard") return <Executive d={d} db={db} />;
+      if (route === "/retention") return <Retention d={d} f={f} />;
+      if (route === "/campaigns" || route === "/creative")
+        return (
+          <Marketing
+            unit={actor.id}
+            d={d}
+            f={f}
+            creative={route === "/creative"}
+            segments={await db.segments()}
+          />
+        );
+      return <Sales d={d} f={f} booking={route === "/bookings"} />;
+    }
     switch (route) {
       case "/dashboard":
         return <Dashboard db={db} />;
@@ -112,7 +150,33 @@ export default async function Page({
                 </Form>
               </section>
             )}
+            <a href="/jmd-sample.csv" download className="secondary">
+              Download sample CSV · 6 synthetic customers
+            </a>
             <Upload countries={getCountries()} fields={fields} />
+            {owner && (
+              <section>
+                <h2>Import history</h2>
+                <small>
+                  Latest 50 batches · Select a file for validation and duplicate
+                  decisions
+                </small>
+                {(await db.batches()).map((b) => (
+                  <Link
+                    key={b.id}
+                    className="shortcut"
+                    href={"/import?batch=" + b.id}
+                  >
+                    {b.original_filename}
+                    <small>
+                      {displayDate(b.created_at)} · {b.row_count} input →{" "}
+                      {b.valid_count} clean · {b.warning_count} warnings ·{" "}
+                      {b.error_count} rejected · {b.status}
+                    </small>
+                  </Link>
+                ))}
+              </section>
+            )}
           </>
         );
       }
@@ -341,6 +405,9 @@ export default async function Page({
         if (!c) notFound();
         return (
           <Detail
+            extra={
+              owner ? <Customer360 rows={await db.journal()} c={c} /> : null
+            }
             c={c}
             s={s}
             page={page}

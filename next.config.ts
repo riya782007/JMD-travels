@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
+  serverExternalPackages: ["mediabunny"],
   devIndicators: false,
   poweredByHeader: false,
   async headers() {

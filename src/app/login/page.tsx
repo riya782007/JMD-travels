@@ -12,8 +12,8 @@ export default async function Login({
       <div className="loginLeft">
         <Brand />
         <div className="loginBox">
-          <h1>Welcome back</h1>
-          <p>Sign in to your JMD Vacations workspace.</p>
+          <h1>Sign in</h1>
+          <p>Access your JMD Travel Intelligence workspace.</p>
           <form action="/api" method="post">
             <label>
               Email address
