@@ -1,0 +1,8 @@
+{
+  "name": "jmd-optional-video-worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@google/genai": "3.12.0"
+  }
+}
