@@ -10,16 +10,17 @@ const globals = globalThis as typeof globalThis & {
     attempts: Attempts;
     sessions: Map<string, { actor: Actor; expires: number }>;
     db: ReturnType<typeof store>;
+    ready?: Promise<void>;
   };
 };
-const local = (globals.jmd ??= {
+const local: NonNullable<typeof globals.jmd> = (globals.jmd ??= {
   attempts: new Attempts(),
   sessions: new Map(),
   db: store(),
 });
 export const memory = process.env.DATA_BACKEND === "memory";
 
-async function server(writable = false) {
+export async function server(writable = false) {
   const jar = await cookies(),
     { url, key } = config();
   const policyCookie = cookieOptions((await headers()).get("host") || "");
@@ -81,6 +82,12 @@ export async function logout() {
 }
 export async function session(): Promise<Repo | null> {
   if (memory) {
+    if (process.env.JMD_WORKSPACE === "synthetic") {
+      local.ready ??= import("./demo").then(({ seedConsole }) =>
+        seedConsole(new MemoryRepo({ role: "owner", id: "owner" }, local.db)),
+      );
+      await local.ready;
+    }
     const s = local.sessions.get((await cookies()).get("jmd")?.value || "");
     return s && s.expires > Date.now()
       ? new MemoryRepo(s.actor, local.db)

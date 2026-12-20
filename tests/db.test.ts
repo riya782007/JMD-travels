@@ -176,3 +176,43 @@ dbTest(
   },
   30000,
 );
+dbTest(
+  "Owner console RLS, immutable events, duplicate payments and balances",
+  async () => {
+    const own = await login("owner"),
+      staff = await login("staff");
+    const deal = {
+      kind: "lead",
+      id: crypto.randomUUID(),
+      rev: 1,
+      body: { stage: "Confirmed", value: "500" },
+    };
+    for (const source of [staff.db, client()])
+      expect(
+        (await source.from("console_events").insert(deal)).error,
+      ).toBeTruthy();
+    expect((await own.db.from("console_events").insert(deal)).error).toBeNull();
+    expect((await staff.db.from("console_events").select("id")).data).toEqual(
+      [],
+    );
+    const payment = {
+      kind: "payment",
+      id: crypto.randomUUID(),
+      rev: 1,
+      body: { lead: deal.id, amount: "300" },
+    };
+    expect(
+      (await own.db.from("console_events").insert(payment)).error,
+    ).toBeNull();
+    expect(
+      (
+        await own.db
+          .from("console_events")
+          .insert({ ...payment, id: crypto.randomUUID() })
+      ).error,
+    ).toBeTruthy();
+    expect(
+      (await own.db.from("console_events").delete().eq("id", deal.id)).error,
+    ).toBeTruthy();
+  },
+);

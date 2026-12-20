@@ -1,3 +1,4 @@
+import type { EventRow } from "@/console/intelligence";
 import {
   empty,
   profiles,
@@ -18,7 +19,11 @@ import {
 } from "../actions";
 import { commit, row, now, type Chunk } from "../import";
 import { issues, version, type Repo } from "./types";
-export const store = () => ({ state: empty(), audit: [] as Audit[] });
+export const store = () => ({
+  events: [] as EventRow[],
+  state: empty(),
+  audit: [] as Audit[],
+});
 export class MemoryRepo implements Repo {
   constructor(
     public actor: Actor,
@@ -45,6 +50,41 @@ export class MemoryRepo implements Repo {
   async audience(f: Fields) {
     owner(this.actor);
     return this.filtered(f);
+  }
+  async journal() {
+    owner(this.actor);
+    return structuredClone(this.db.events).reverse();
+  }
+  async append(row: EventRow) {
+    owner(this.actor);
+    if (
+      this.db.events.some(
+        (e) => e.kind === row.kind && e.id === row.id && e.rev === row.rev,
+      )
+    )
+      throw Error("Conflict");
+    if (row.kind === "payment") {
+      const lead = this.db.events.findLast(
+        (e) => e.kind === "lead" && e.id === row.body.lead,
+      );
+      const total = this.db.events
+        .filter((e) => e.kind === "payment" && e.body.lead === row.body.lead)
+        .reduce((s, e) => s + Number(e.body.amount), Number(row.body.amount));
+      if (
+        !lead ||
+        !["Confirmed", "Completed"].includes(lead.body.stage) ||
+        total > +lead.body.value
+      )
+        throw Error("Check balance");
+    }
+    this.db.events.push(structuredClone(row));
+  }
+  async customers() {
+    return this.audience({});
+  }
+  async batches() {
+    owner(this.actor);
+    return this.s.import_batches.slice(-50).reverse();
   }
   async manualId(id: string) {
     return this.s.import_rows.find((r) => r.batch_id === id)!.contact_id!;
