@@ -1,15 +1,10 @@
-JMD Travels
-AI-Powered Travel Customer Intelligence and Growth Platform by Newvora.
-Initial Development Priorities
-- Customer data digitisation
-- Contact validation and customer segmentation
-- AI-assisted promotional creatives and videos
-- Personalised customer communication
-- Connected customer-facing website
+# JMD Travel Intelligence · Owner Console
+
+Start with the [demo and Vercel preview guide](docs/OWNER_CONSOLE.md), [environment template](docs/owner-preview.env.example) and [synthetic import sample](public/jmd-sample.csv). Existing P0 installations need the additive **0003_owner_console.sql** migration. Add `JMD_WORKSPACE=synthetic` for the seeded local owner demo.
 
 ## P0 · Private contact workspace
 
-**Synthetic data only. Every fixture number is synthetic and must never be contacted.** Do not import customer records. The app does not send messages, query phone services or use AI.
+**Synthetic data only. Every fixture number is synthetic and must never be contacted.** Do not import customer records. The default app prepares campaigns and renders media locally. Delivery and external generation are disabled.
 
 ### Quick start
 
@@ -34,6 +29,7 @@ Install Docker and Supabase CLI 3.6.0. The checked-in project configuration disa
 pnpm lint
 pnpm typecheck
 pnpm test
+node --test worker/omni.test.mjs
 pnpm build
 pnpm exec playwright install chromium
 pnpm test:e2e
@@ -41,7 +37,7 @@ pnpm test:e2e
 SUPABASE_TEST=1 pnpm test:db
 ```
 
-Set CHROMIUM_PATH to use an installed Chromium. Browser tests start two local servers on ports 3280 and 3281. The database suite is skipped in the default test run. See [progress](PROGRESS.md) for the verification environment and limitations.
+Set CHROMIUM_PATH to use an installed Chromium. Browser tests start three local servers on ports 3280–3282. The database suite is skipped in the default test run. See [progress](PROGRESS.md) for the verification environment and limitations.
 
 ### Five-minute demo
 
